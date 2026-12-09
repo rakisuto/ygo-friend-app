@@ -132,7 +132,12 @@ export default function AdminPage() {
 
   const [seasonName, setSeasonName] = useState('2026年11月大会');
   const [playerNames, setPlayerNames] = useState(['プレイヤー1', 'プレイヤー2', 'プレイヤー3', 'プレイヤー4']);
-  const [dates, setDates] = useState(['2026-11-14', '2026-11-21', '2026-12-05']);
+  const [dates, setDates] = useState(['2026-11-14', '2026-11-21', '2026-12-05', '2026-12-12']);
+
+  // 既存シーズンに回を追加する(既存の回の結果はそのまま)
+  const [newSessionDate, setNewSessionDate] = useState('2026-12-12');
+  const [addingSession, setAddingSession] = useState(false);
+  const [addSessionError, setAddSessionError] = useState('');
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState('');
 
@@ -246,7 +251,7 @@ export default function AdminPage() {
     setGenError('');
     if (!seasonName.trim()) { setGenError('シーズン名を入力してください'); return; }
     if (playerNames.some(n => !n.trim())) { setGenError('プレイヤー名を4人分入力してください'); return; }
-    if (dates.some(d => !d)) { setGenError('日程を3つ選択してください'); return; }
+    if (dates.some(d => !d)) { setGenError(`日程を${dates.length}つ選択してください`); return; }
 
     setGenerating(true);
     try {
@@ -281,6 +286,27 @@ export default function AdminPage() {
     if (res.status === 401) { handleUnauthorized(); return; }
     if (!res.ok) return;
     setSeason(prev => prev ? { ...prev, sessions: prev.sessions.map(s => s.id === sessionId ? { ...s, date } : s) } : prev);
+  };
+
+  const handleAddSession = async () => {
+    if (!newSessionDate) { setAddSessionError('日付を選択してください'); return; }
+    setAddSessionError('');
+    setAddingSession(true);
+    try {
+      const res = await adminFetch('/api/tournament/202611/session', { method: 'POST', body: JSON.stringify({ date: newSessionDate }) });
+      if (res.status === 401) { handleUnauthorized(); return; }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setAddSessionError(`追加に失敗しました: ${body.error ?? res.status}`);
+        return;
+      }
+      const session = await res.json();
+      setSeason(prev => prev ? { ...prev, sessions: [...prev.sessions, session] } : prev);
+    } catch (e) {
+      setAddSessionError(`通信エラー: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setAddingSession(false);
+    }
   };
 
   const handleInfoEdit = () => {
@@ -434,7 +460,7 @@ export default function AdminPage() {
 
         <Card style={{ marginBottom: '24px' }}>
           <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            開催日（3日程）
+            開催日（{dates.length}日程）
           </label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {dates.map((date, i) => (
@@ -636,6 +662,27 @@ export default function AdminPage() {
           onDeckImageBind={handleDeckImageBind}
           onDeckImageCreate={handleDeckImageCreate}
         />
+      </Card>
+
+      {/* 回の追加(既存の回の結果は変更しない) */}
+      <Card style={{ marginTop: '24px' }}>
+        <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          ➕ 回を追加
+        </label>
+        {addSessionError && (
+          <div style={{ background: '#fee2e2', border: '1px solid #fecaca', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', color: '#dc2626', fontSize: '0.875rem' }}>
+            {addSessionError}
+          </div>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <DateInput label={`第${season.sessions.length + 1}回`} value={newSessionDate} onChange={setNewSessionDate} />
+          <HoverButton onClick={handleAddSession} disabled={addingSession} variant="secondary">
+            {addingSession ? '追加中...' : `第${season.sessions.length + 1}回を追加`}
+          </HoverButton>
+        </div>
+        <p style={{ color: '#94a3b8', fontSize: '0.75rem', marginTop: '10px' }}>
+          既存の回の試合結果はそのままで、総当たり6試合(先攻未定)の回が末尾に追加されます。
+        </p>
       </Card>
 
       {/* Delete confirmation modal */}

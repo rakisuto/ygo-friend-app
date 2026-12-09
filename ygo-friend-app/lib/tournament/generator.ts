@@ -94,6 +94,17 @@ function makeCoinTossMatches(players: Player[]): Match[] {
   return shuffle(matches).map((m, i) => ({ ...m, matchNumber: i + 1 }));
 }
 
+// コイントス方式の1回分(総当たり・先攻未定)を作る。round は 1 始まりの回数。
+// 既存シーズンに回を後から追加するときにも使う。
+export function generateCoinTossSession(players: Player[], round: number, date: string): Session {
+  return {
+    id: `session-${round}`,
+    date,
+    label: `第${round}回`,
+    matches: makeCoinTossMatches(players),
+  };
+}
+
 export function generateCoinTossSeason(
   playerNames: string[],
   dates: string[],
@@ -101,12 +112,7 @@ export function generateCoinTossSeason(
 ): Season {
   const players: Player[] = playerNames.map(name => ({ id: uuidv4(), name }));
 
-  const sessions: Session[] = dates.map((date, si) => ({
-    id: `session-${si + 1}`,
-    date,
-    label: `第${si + 1}回`,
-    matches: makeCoinTossMatches(players),
-  }));
+  const sessions: Session[] = dates.map((date, si) => generateCoinTossSession(players, si + 1, date));
 
   return {
     id: uuidv4(),
