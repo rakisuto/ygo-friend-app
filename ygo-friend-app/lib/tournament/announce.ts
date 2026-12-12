@@ -16,7 +16,7 @@ const RANK_MEDAL: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' };
 /**
  * Discord に投稿する文面を作る。
  * - start : 「N戦目は A と B です。対戦席に移動し、準備ができ次第、DUELを開始してください」
- * - result: 「N戦目の試合結果　Xの勝利です(先攻/後攻勝利 +N点)」+ 次の試合の案内。
+ * - result: 「N戦目の試合結果　Xの勝利です(先攻/後攻勝利 +N点)」+ 現在の順位(勝ち点) + 次の試合の案内。
  *           そのセッションの最終試合なら、次の案内の代わりに本日の結果と総合順位(勝ち点・本日時点)を添える。
  *           結果のアナウンスは、確定の条件(先攻/後攻が決定・デッキ名・デッキ画像・勝者)を満たし、
  *           確定済みの試合だけ投稿できる。
@@ -54,9 +54,22 @@ export function buildAnnouncement(
   const winnerName = nameOf[m.winnerId!];
   const resultLine = `${m.matchNumber}戦目の試合結果　${winnerName}の勝利です（${winnerSide(m)}勝利 +${matchPoints(m)}点）`;
 
+  // 順位はこの試合の結果を反映した時点のもの(確定済みの試合のみで集計)
+  const standingLines = computePointStandings(season).map(row =>
+    `${RANK_MEDAL[row.rank] ?? '▫️'} ${row.rank}位　${row.playerName}　${row.points}点（${row.wins}勝${row.losses}敗）`
+  );
+
   const next = sorted[idx + 1];
   if (next) {
-    return { ok: true, content: `${resultLine}\n${startLine(next)}` };
+    const content = [
+      resultLine,
+      '',
+      '🏆 現在の順位（勝ち点）',
+      ...standingLines,
+      '',
+      startLine(next),
+    ].join('\n');
+    return { ok: true, content };
   }
 
   // 最終試合: 本日の結果 + 総合順位(勝ち点・本日時点)
@@ -66,10 +79,6 @@ export function buildAnnouncement(
     if (!isConfirmed(x)) return `${x.matchNumber}戦目　${vs} → 未確定`;
     return `${x.matchNumber}戦目　${vs} → ${nameOf[x.winnerId]}の勝利（+${matchPoints(x)}点）`;
   });
-  const standingLines = computePointStandings(season).map(row =>
-    `${RANK_MEDAL[row.rank] ?? '▫️'} ${row.rank}位　${row.playerName}　${row.points}点（${row.wins}勝${row.losses}敗）`
-  );
-
   const content = [
     resultLine,
     '',
