@@ -89,8 +89,16 @@ export function usePinGate() {
       if (res.ok) {
         setPin(value);
         setError('');
-      } else {
+      } else if (res.status === 401) {
         setError('PINが正しくありません');
+      } else {
+        // 500: サーバーに ADMIN_PIN が設定されていない(プレビュー環境で環境変数が無い場合など)
+        const data = await res.json().catch(() => ({}));
+        setError(
+          data?.error === 'ADMIN_PIN is not configured on the server'
+            ? 'サーバーに管理者PIN(環境変数 ADMIN_PIN)が設定されていません。Vercel の環境変数の設定を確認してください'
+            : `PINを確認できませんでした (HTTP ${res.status})`
+        );
       }
     } catch {
       setError('通信に失敗しました');
