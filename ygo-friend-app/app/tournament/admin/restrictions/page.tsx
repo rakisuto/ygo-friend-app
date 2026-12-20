@@ -1,0 +1,224 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import type { RestrictionRule } from '@/lib/roulette/types';
+import { MAX_RULES, MIN_POOL_RULES } from '@/lib/roulette/draw';
+import { Button, Card, inputStyle, Message, usePinGate } from '../_components/admin-ui';
+
+const NAME_MAX = 40;
+const DESCRIPTION_MAX = 500;
+
+function RuleForm({
+  initial, submitLabel, onSubmit, onCancel,
+}: {
+  initial?: { name: string; description: string };
+  submitLabel: string;
+  onSubmit: (name: string, description: string) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [saving, setSaving] = useState(false);
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      await onSubmit(name, description);
+      if (!initial) {
+        setName('');
+        setDescription('');
+      }
+    } catch {
+      // エラーは画面上部に表示済み。入力内容は残す
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <input
+        value={name}
+        onChange={e => setName(e.target.value)}
+        placeholder="ルール名(例: 魔法カード3枚まで)"
+        maxLength={NAME_MAX}
+        style={inputStyle}
+      />
+      <textarea
+        value={description}
+        onChange={e => setDescription(e.target.value)}
+        placeholder="ルールの内容・説明(任意)"
+        maxLength={DESCRIPTION_MAX}
+        rows={3}
+        style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.6 }}
+      />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>名前 {name.length}/{NAME_MAX}・説明 {description.length}/{DESCRIPTION_MAX}</span>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          {onCancel && <Button variant="outline" onClick={onCancel}>キャンセル</Button>}
+          <Button onClick={submit} disabled={saving || !name.trim()}>{saving ? '保存中...' : submitLabel}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function RestrictionRulesPage() {
+  const { authed, gate, adminFetch } = usePinGate();
+  const [rules, setRules] = useState<RestrictionRule[] | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+
+  const load = () =>
+    fetch('/api/roulette/rules', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(data => setRules(Array.isArray(data) ? data : []))
+      .catch(() => setError('ルールを読み込めませんでした'));
+
+  useEffect(() => {
+    if (authed) load();
+  }, [authed]);
+
+  const active = useMemo(() => (rules ?? []).filter(r => !r.archived), [rules]);
+  const archived = useMemo(() => (rules ?? []).filter(r => r.archived), [rules]);
+  const filter = (list: RestrictionRule[]) => {
+    const q = query.trim().toLowerCase();
+    return q ? list.filter(r => r.name.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)) : list;
+  };
+
+  const run = async (fn: () => Promise<unknown>, successText: string) => {
+    setError('');
+    setNotice('');
+    try {
+      await fn();
+      setNotice(successText);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      throw e;
+    }
+  };
+
+  if (!authed) return gate;
+
+  return (
+    <main style={{ maxWidth: '760px', margin: '0 auto', padding: '1.5rem 1rem 4rem' }}>
+      <div style={{ marginBottom: '16px' }}>
+        <Link href="/tournament/admin" style={{ fontSize: '0.875rem', color: '#2563eb', textDecoration: 'none' }}>◀ 管理画面へ戻る</Link>
+        <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#1e293b', marginTop: '8px' }}>⛓️ 縛りルール管理</h1>
+        <p style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '4px', lineHeight: 1.7 }}>
+          ここで登録したルールは全大会共通で使えます。大会ごとに使うルールは、各大会の「縛りルール抽選」画面で選びます(最低{MIN_POOL_RULES}個)。
+        </p>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <Message text={error} kind="error" />
+        <Message text={notice} kind="success" />
+
+        <Card>
+          <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b', marginBottom: '12px' }}>
+            ＋ ルールを追加 <span style={{ fontSize: '0.8125rem', fontWeight: 500, color: active.length >= MAX_RULES ? '#dc2626' : '#64748b' }}>({active.length}/{MAX_RULES})</span>
+          </h2>
+          {active.length >= MAX_RULES ? (
+            <Message text={`ルールは${MAX_RULES}個までです。追加するには不要なルールを削除してください`} kind="info" />
+          ) : (
+            <RuleForm
+              submitLabel="追加"
+              onSubmit={(name, description) =>
+                run(() => adminFetch('/api/roulette/rules', { method: 'POST', body: JSON.stringify({ name, description }) }), `「${name.trim()}」を追加しました`)
+              }
+            />
+          )}
+        </Card>
+
+        <Card>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+            <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>登録済みのルール</h2>
+            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="🔍 検索" style={{ ...inputStyle, width: 'auto', minWidth: '180px', flex: '0 1 240px' }} />
+          </div>
+
+          {rules === null ? (
+            <p style={{ color: '#94a3b8', fontSize: '0.875rem' }}>読み込み中...</p>
+          ) : active.length === 0 ? (
+            <p style={{ color: '#94a3b8', fontSize: '0.875rem' }}>まだルールが登録されていません。</p>
+          ) : (
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {filter(active).map(rule => (
+                <li key={rule.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px' }}>
+                  {editingId === rule.id ? (
+                    <RuleForm
+                      initial={{ name: rule.name, description: rule.description }}
+                      submitLabel="保存"
+                      onCancel={() => setEditingId(null)}
+                      onSubmit={async (name, description) => {
+                        await run(
+                          () => adminFetch('/api/roulette/rules', { method: 'PUT', body: JSON.stringify({ id: rule.id, name, description }) }),
+                          `「${name.trim()}」を保存しました`
+                        );
+                        setEditingId(null);
+                      }}
+                    />
+                  ) : (
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, color: '#1e293b', overflowWrap: 'anywhere' }}>{rule.name}</div>
+                        {rule.description && (
+                          <div style={{ fontSize: '0.8125rem', color: '#475569', marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.6 }}>{rule.description}</div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                        <Button variant="outline" onClick={() => setEditingId(rule.id)} style={{ padding: '6px 10px' }}>✏️</Button>
+                        <Button
+                          variant="outline"
+                          style={{ padding: '6px 10px', color: '#dc2626' }}
+                          onClick={() => {
+                            if (!confirm(`「${rule.name}」を削除しますか？\n(これまでの抽選結果の表示は残ります。大会の抽選設定からは外れます)`)) return;
+                            run(() => adminFetch(`/api/roulette/rules?id=${encodeURIComponent(rule.id)}`, { method: 'DELETE' }), `「${rule.name}」を削除しました`).catch(() => {});
+                          }}
+                        >
+                          🗑️
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {archived.length > 0 && (
+          <Card>
+            <button
+              type="button"
+              onClick={() => setShowArchived(v => !v)}
+              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.9375rem', fontWeight: 700, color: '#64748b' }}
+            >
+              {showArchived ? '▼' : '▶'} 削除したルール({archived.length})
+            </button>
+            {showArchived && (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {filter(archived).map(rule => (
+                  <li key={rule.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '8px 12px', borderRadius: '8px', background: '#f8fafc' }}>
+                    <span style={{ color: '#64748b', overflowWrap: 'anywhere' }}>{rule.name}</span>
+                    <Button
+                      variant="outline"
+                      style={{ padding: '6px 10px' }}
+                      onClick={() => run(() => adminFetch('/api/roulette/rules', { method: 'PUT', body: JSON.stringify({ id: rule.id, archived: false }) }), `「${rule.name}」を元に戻しました`).catch(() => {})}
+                    >
+                      元に戻す
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+      </div>
+    </main>
+  );
+}

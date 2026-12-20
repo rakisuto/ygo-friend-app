@@ -128,11 +128,12 @@ export default function DeckImageLibraryPage() {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
 
-  // このライブラリは大会間で共有。2026年11月大会の管理画面から来た場合(?from=202611)はそちらへ戻る
+  // このライブラリは大会間で共有。ほかの大会の管理画面から来た場合(?from=202611 など)はそちらへ戻る
   const [backHref, setBackHref] = useState('/tournament/admin/202607');
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('from') === '202611') {
-      setBackHref('/tournament/admin/202611');
+    const from = new URLSearchParams(window.location.search).get('from');
+    if (from === '202611' || from === '202701') {
+      setBackHref(`/tournament/admin/${from}`);
     }
   }, []);
 

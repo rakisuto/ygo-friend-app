@@ -73,9 +73,11 @@ interface Props {
   statSeason: Season;
   deckImages?: DeckImageMap;
   deckImageLibrary?: DeckImageLibrary;
+  /** 回ごとに試合表の上へ差し込む内容(縛りルールなど)。未指定なら何も出さない */
+  renderSessionExtra?: (sessionId: string) => React.ReactNode;
 }
 
-export default function RoundRobinSessionTabs({ season, statSeason, deckImages, deckImageLibrary }: Props) {
+export default function RoundRobinSessionTabs({ season, statSeason, deckImages, deckImageLibrary, renderSessionExtra }: Props) {
   const [activeTab, setActiveTab] = useState(0);
   const [zoom, setZoom] = useState(100);
 
@@ -218,6 +220,8 @@ export default function RoundRobinSessionTabs({ season, statSeason, deckImages, 
                 })}
               </div>
             )}
+
+            {renderSessionExtra?.(session.id)}
 
             <div style={{ ...glass, overflow: 'hidden', marginBottom: '12px' }}>
               <div style={{ padding: '14px 16px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
