@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { kv } from '@/lib/kv';
+import { requireAdmin } from '@/lib/auth';
 import { postToDiscord } from '@/lib/discord';
 import { buildAnnouncement, type AnnounceKind } from '@/lib/tournament/announce';
 import type { Season, DeckImageMap, DeckImageLibrary } from '@/app/tournament/types';
@@ -9,13 +10,8 @@ const KEY = 'tournament:season:202701';
 // 管理画面の「アナウンス」ボタンから呼ばれる。保存済みのデータから文面を作り、Discord に投稿する。
 // (結果の保存は、呼び出し側が先に /api/tournament/202701/session/[sessionId] で済ませる)
 export async function POST(req: NextRequest) {
-  const adminPin = process.env.ADMIN_PIN;
-  if (!adminPin) {
-    return NextResponse.json({ error: 'ADMIN_PIN is not configured on the server' }, { status: 500 });
-  }
-  if (req.headers.get('x-admin-pin') !== adminPin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = requireAdmin(req);
+  if (denied) return denied;
 
   let body: { sessionId?: unknown; matchNumber?: unknown; kind?: unknown };
   try {

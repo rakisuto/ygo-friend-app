@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { kv } from '@/lib/kv';
+import { requireAdmin } from '@/lib/auth';
 import type { Season } from '@/app/tournament/types';
 
 const KEY = 'tournament:season:202701';
@@ -9,9 +10,8 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { sessionId: string } }
 ) {
-  if (req.headers.get('x-admin-pin') !== process.env.ADMIN_PIN) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const denied = requireAdmin(req);
+  if (denied) return denied;
 
   try {
     const season = await kv.get<Season>(KEY);
