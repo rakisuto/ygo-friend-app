@@ -33,4 +33,9 @@ export const kv = {
   async del(key: string): Promise<void> {
     await exec(['DEL', key]);
   },
+  /** キーが無いときだけ保存する(ttlMs 後に自動で消える)。保存できたら true。簡易ロック用。 */
+  async setIfAbsent(key: string, value: string, ttlMs: number): Promise<boolean> {
+    const result = await exec(['SET', key, value, 'NX', 'PX', ttlMs]);
+    return result === 'OK';
+  },
 };
