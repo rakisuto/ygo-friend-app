@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin } from '@/lib/auth';
-import { getRules, saveRules, withLock, LockError, RULES_LOCK } from '@/lib/roulette/store';
-import { MAX_RULES } from '@/lib/roulette/draw';
+import { ensureSeeded } from '@/lib/roulette/seed';
+import { getProposals, getRules, saveProposals, saveRules, withLock, LockError, PROPOSALS_LOCK, RULES_LOCK } from '@/lib/roulette/store';
+import { MAX_RULES, validateRuleText as validateText } from '@/lib/roulette/draw';
 import type { RestrictionRule } from '@/lib/roulette/types';
-
-const NAME_MAX = 40;
-const DESCRIPTION_MAX = 500;
 
 function errorResponse(e: unknown) {
   if (e instanceof LockError) return NextResponse.json({ error: e.message }, { status: 409 });
@@ -14,17 +12,10 @@ function errorResponse(e: unknown) {
   return NextResponse.json({ error: message }, { status: 500 });
 }
 
-function validateText(name: unknown, description: unknown): string | null {
-  if (typeof name !== 'string' || !name.trim()) return 'ルール名を入力してください';
-  if (name.trim().length > NAME_MAX) return `ルール名は${NAME_MAX}文字以内にしてください`;
-  if (typeof description !== 'string') return '説明の形式が正しくありません';
-  if (description.length > DESCRIPTION_MAX) return `説明は${DESCRIPTION_MAX}文字以内にしてください`;
-  return null;
-}
-
 // ルール一覧(公開。名前と説明だけなので誰でも読める)
 export async function GET() {
   try {
+    await ensureSeeded();
     return NextResponse.json(await getRules());
   } catch (e) {
     return errorResponse(e);
@@ -87,6 +78,14 @@ export async function PUT(req: NextRequest) {
       await saveRules(rules.map(r => (r.id === id ? next : r)));
       return next;
     });
+    // 提出から承認されたルールなら、「みんなの提出」の表示もルールの名前・説明に合わせる
+    if (name !== undefined || description !== undefined) {
+      await withLock(PROPOSALS_LOCK, async () => {
+        const proposals = await getProposals();
+        if (!proposals.some(p => p.ruleId === id)) return;
+        await saveProposals(proposals.map(p => (p.ruleId === id ? { ...p, name: updated.name, description: updated.description } : p)));
+      });
+    }
     return NextResponse.json(updated);
   } catch (e) {
     if (e instanceof RangeError) return NextResponse.json({ error: e.message }, { status: 400 });

@@ -49,7 +49,7 @@ export default function AdminIndexPage() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '18px 20px', background: '#fff' }}>
           <div>
             <div style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b' }}>縛りルール管理</div>
-            <div style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '2px' }}>全大会共通のルールを登録・編集します</div>
+            <div style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '2px' }}>提出されたルールの承認・メンバー登録・ルールの編集をします</div>
           </div>
           <Link
             href="/tournament/admin/restrictions"
