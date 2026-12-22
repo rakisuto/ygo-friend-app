@@ -2,7 +2,7 @@
 import { kv } from '@/lib/kv';
 import type { Season } from '@/app/tournament/types';
 import type { RouletteTournament } from '@/lib/tournament/registry';
-import type { Member, PublicDraw, PublicRoulette, RestrictionRule, RuleProposal, TournamentRoulette } from './types';
+import type { LegacyRuleProposal, Member, PublicDraw, PublicRoulette, RestrictionRule, TournamentRoulette } from './types';
 
 export const RULES_KEY = 'restriction:rules';
 const MEMBERS_KEY = 'restriction:members';
@@ -49,12 +49,9 @@ export async function saveMembers(members: Member[]): Promise<void> {
   await kv.set(MEMBERS_KEY, members);
 }
 
-export async function getProposals(): Promise<RuleProposal[]> {
-  return (await kv.get<RuleProposal[]>(PROPOSALS_KEY)) ?? [];
-}
-
-export async function saveProposals(proposals: RuleProposal[]): Promise<void> {
-  await kv.set(PROPOSALS_KEY, proposals);
+/** 以前の提出データ(移行でだけ使う) */
+export async function getLegacyProposals(): Promise<LegacyRuleProposal[]> {
+  return (await kv.get<LegacyRuleProposal[]>(PROPOSALS_KEY)) ?? [];
 }
 
 export function emptyRoulette(tournamentId: string): TournamentRoulette {
@@ -109,4 +106,3 @@ export function toPublicRoulette(roulette: TournamentRoulette): PublicRoulette {
 export const ROULETTE_LOCK = (tournamentId: string) => `roulette:${tournamentId}`;
 export const RULES_LOCK = 'restriction:rules';
 export const MEMBERS_LOCK = 'restriction:members';
-export const PROPOSALS_LOCK = 'restriction:proposals';

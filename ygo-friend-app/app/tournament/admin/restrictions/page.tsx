@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { Member, RestrictionRule, RuleProposal } from '@/lib/roulette/types';
+import type { Member, RestrictionRule } from '@/lib/roulette/types';
 import { MAX_RULES, MIN_POOL_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
 import { Button, Card, inputStyle, Message, usePinGate } from '../_components/admin-ui';
-import { MemberSection, ProposalSection } from './sections';
+import { MemberSection } from './sections';
 
 
 function RuleForm({
@@ -73,18 +73,15 @@ export default function RestrictionRulesPage() {
   const [showArchived, setShowArchived] = useState(false);
 
   const [members, setMembers] = useState<Member[]>([]);
-  const [proposals, setProposals] = useState<RuleProposal[]>([]);
 
   const load = () =>
     Promise.all([
       fetch('/api/roulette/rules', { cache: 'no-store' }).then(r => r.json()),
       fetch('/api/restriction/members', { cache: 'no-store' }).then(r => r.json()),
-      fetch('/api/restriction/proposals', { cache: 'no-store' }).then(r => r.json()),
     ])
-      .then(([r, m, p]) => {
+      .then(([r, m]) => {
         setRules(Array.isArray(r) ? r : []);
         setMembers(Array.isArray(m) ? m : []);
-        setProposals(Array.isArray(p) ? p : []);
       })
       .catch(() => setError('ルールを読み込めませんでした'));
 
@@ -127,8 +124,6 @@ export default function RestrictionRulesPage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <Message text={error} kind="error" />
         <Message text={notice} kind="success" />
-
-        <ProposalSection proposals={proposals} members={members} adminFetch={adminFetch} run={run} />
 
         <Card>
           <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b', marginBottom: '12px' }}>
@@ -181,21 +176,21 @@ export default function RestrictionRulesPage() {
                           <div style={{ fontSize: '0.8125rem', color: '#475569', marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.6 }}>{rule.description}</div>
                         )}
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '8px', fontSize: '0.75rem', color: '#64748b' }}>
-                          提出者
+                          登録者
                           <select
-                            value={members.find(m => m.name === rule.proposedBy)?.id ?? (rule.proposedBy ? 'unknown' : '')}
+                            value={members.find(m => m.id === rule.memberId)?.id ?? (rule.proposedBy ? 'unknown' : '')}
                             onChange={e => {
                               const memberId = e.target.value;
                               const label = members.find(m => m.id === memberId)?.name ?? 'なし';
                               run(
                                 () => adminFetch('/api/roulette/rules/submitter', { method: 'POST', body: JSON.stringify({ ruleId: rule.id, memberId }) }),
-                                `「${rule.name}」の提出者を${label}にしました`
+                                `「${rule.name}」の登録者を${label}にしました`
                               ).catch(() => {});
                             }}
                             style={{ minHeight: '32px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8125rem', background: '#fff', color: '#1e293b' }}
                           >
                             <option value="">なし</option>
-                            {rule.proposedBy && !members.some(m => m.name === rule.proposedBy) && (
+                            {rule.proposedBy && !members.some(m => m.id === rule.memberId) && (
                               <option value="unknown" disabled>{rule.proposedBy}(メンバーにいません)</option>
                             )}
                             {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}

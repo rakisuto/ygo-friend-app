@@ -1,26 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { ProposalStatus, RuleProposal } from '@/lib/roulette/types';
+import type { RestrictionRule } from '@/lib/roulette/types';
 import { RULE_DESCRIPTION_MAX, RULE_NAME_MAX } from '@/lib/roulette/draw';
 
 const AUTOSAVE_DELAY_MS = 800;
-
-export const STATUS_STYLE: Record<ProposalStatus | 'draft', { label: string; bg: string; color: string; border: string }> = {
-  draft: { label: '未保存', bg: '#f1f5f9', color: '#64748b', border: '#cbd5e1' },
-  pending: { label: '承認待ち', bg: '#fffbeb', color: '#b45309', border: '#fcd34d' },
-  approved: { label: '承認済み', bg: '#f0fdf4', color: '#15803d', border: '#86efac' },
-  rejected: { label: '却下', bg: '#fef2f2', color: '#b91c1c', border: '#fca5a5' },
-};
-
-export function StatusBadge({ status }: { status: ProposalStatus | 'draft' }) {
-  const s = STATUS_STYLE[status];
-  return (
-    <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '2px 10px', borderRadius: '999px', background: s.bg, color: s.color, border: `1px solid ${s.border}`, whiteSpace: 'nowrap' }}>
-      {s.label}
-    </span>
-  );
-}
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -31,27 +15,27 @@ const fieldBase: React.CSSProperties = {
 
 /**
  * 自分のルール1行分。タップするとそのまま編集でき、入力が止まってから約0.8秒後(またはフォーカスが外れたとき)に自動で保存する。
- * まだ保存していない行(ルール追加で増えた空欄)は、ルール名を入れた時点で提出される。
+ * まだ保存していない行(ルール追加で増えた空欄)は、ルール名を入れた時点で登録される。
  */
-export default function ProposalRow({
-  proposal, memberId, autoFocus, onSaved, onRemove, onConflict,
+export default function RuleRow({
+  rule, memberId, autoFocus, onSaved, onRemove, onConflict,
 }: {
-  proposal?: RuleProposal;
+  rule?: RestrictionRule;
   memberId: string;
   autoFocus?: boolean;
-  onSaved: (p: RuleProposal) => void;
+  onSaved: (r: RestrictionRule) => void;
   onRemove: () => void;
-  /** 承認済みになっていた・消えていたなど、サーバーの状態と食い違ったとき */
+  /** 削除されていたなど、サーバーの状態と食い違ったとき */
   onConflict: () => void;
 }) {
-  const [name, setName] = useState(proposal?.name ?? '');
-  const [description, setDescription] = useState(proposal?.description ?? '');
+  const [name, setName] = useState(rule?.name ?? '');
+  const [description, setDescription] = useState(rule?.description ?? '');
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [message, setMessage] = useState('');
   const [focused, setFocused] = useState<'name' | 'description' | null>(null);
 
   const latest = useRef({ name, description });
-  const idRef = useRef(proposal?.id);
+  const idRef = useRef(rule?.id);
   const dirty = useRef(false);
   const saving = useRef(false);
   const again = useRef(false);
@@ -59,17 +43,16 @@ export default function ProposalRow({
   /** 削除ボタンを押した後(削除ボタンを押すとフォーカスが外れて保存が走るため、その保存を打ち消す) */
   const removed = useRef(false);
 
-  const status: ProposalStatus | 'draft' = proposal?.status ?? 'draft';
-  const locked = status === 'approved';
+  const isDraft = !rule;
 
-  // 編集中でなければ、サーバーの最新の内容(承認・却下など)を反映する
+  // 編集中でなければ、サーバーの最新の内容(管理者の編集など)を反映する
   useEffect(() => {
-    if (!proposal || dirty.current || saving.current) return;
-    idRef.current = proposal.id;
-    setName(proposal.name);
-    setDescription(proposal.description);
-    latest.current = { name: proposal.name, description: proposal.description };
-  }, [proposal]);
+    if (!rule || dirty.current || saving.current) return;
+    idRef.current = rule.id;
+    setName(rule.name);
+    setDescription(rule.description);
+    latest.current = { name: rule.name, description: rule.description };
+  }, [rule]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -92,7 +75,7 @@ export default function ProposalRow({
     setMessage('');
     try {
       const isNew = !idRef.current;
-      const res = await fetch(isNew ? '/api/restriction/proposals' : `/api/restriction/proposals/${idRef.current}`, {
+      const res = await fetch(isNew ? '/api/restriction/my-rules' : `/api/restriction/my-rules/${idRef.current}`, {
         method: isNew ? 'POST' : 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ memberId, name: n, description: d }),
@@ -102,17 +85,19 @@ export default function ProposalRow({
         dirty.current = true;
         setSaveState('error');
         setMessage(data?.error ?? `保存できませんでした (HTTP ${res.status})`);
-        if (res.status === 404 || res.status === 409) onConflict();
+        if (res.status === 404 || res.status === 403) onConflict();
         return;
       }
-      idRef.current = (data as RuleProposal).id;
+      idRef.current = (data as RestrictionRule).id;
       if (removed.current) {
         // 保存中に削除された行: 保存できてしまった分を消す
-        await fetch(`/api/restriction/proposals/${idRef.current}?memberId=${encodeURIComponent(memberId)}`, { method: 'DELETE' }).catch(() => {});
+        await fetch(`/api/restriction/my-rules/${idRef.current}?memberId=${encodeURIComponent(memberId)}`, { method: 'DELETE' }).catch(() => {});
+        // 削除の直後の読み込みに、保存できてしまった分が写っていることがあるので読み込み直す
+        onConflict();
         return;
       }
       setSaveState('saved');
-      onSaved(data as RuleProposal);
+      onSaved(data as RestrictionRule);
     } catch {
       dirty.current = true;
       setSaveState('error');
@@ -146,13 +131,13 @@ export default function ProposalRow({
     if (!confirm(`「${latest.current.name || '(名前なし)'}」を削除しますか？`)) return;
     removed.current = true;
     try {
-      const res = await fetch(`/api/restriction/proposals/${idRef.current}?memberId=${encodeURIComponent(memberId)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/restriction/my-rules/${idRef.current}?memberId=${encodeURIComponent(memberId)}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok && res.status !== 404) {
         removed.current = false;
         setSaveState('error');
         setMessage(data?.error ?? '削除できませんでした');
-        if (res.status === 409) onConflict();
+        if (res.status === 403) onConflict();
         return;
       }
       onRemove();
@@ -166,56 +151,55 @@ export default function ProposalRow({
   const fieldStyle = (which: 'name' | 'description'): React.CSSProperties => ({
     ...fieldBase,
     border: `1px solid ${focused === which ? '#93c5fd' : 'transparent'}`,
-    background: focused === which ? '#fff' : locked ? 'transparent' : '#f8fafc',
-    cursor: locked ? 'default' : 'text',
+    background: focused === which ? '#fff' : '#f8fafc',
   });
 
   return (
     <li
       style={{
         listStyle: 'none', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', background: '#fff',
-        borderLeft: `4px solid ${STATUS_STYLE[status].border}`,
+        borderLeft: `4px solid ${isDraft ? '#cbd5e1' : '#93c5fd'}`,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
-        <StatusBadge status={status} />
+        {isDraft && (
+          <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '2px 10px', borderRadius: '999px', background: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1' }}>
+            未保存
+          </span>
+        )}
         <span style={{ fontSize: '0.75rem', color: saveState === 'error' ? '#dc2626' : '#94a3b8', flex: 1, minWidth: 0 }}>
           {saveState === 'saving' && '保存中...'}
           {saveState === 'saved' && '✓ 保存しました'}
           {saveState !== 'saving' && saveState !== 'saved' && message}
-          {status === 'rejected' && saveState === 'idle' && !message && '却下されました。直すと承認待ちに戻ります'}
-          {locked && '承認済みのルールは変更できません'}
         </span>
-        {!locked && (
-          <button
+        <button
             type="button"
             onClick={remove}
             aria-label="削除"
+            // 押したときに入力欄からフォーカスが外れて、消す前の内容が保存されないようにする
+            onMouseDown={e => e.preventDefault()}
             style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', padding: '4px 6px', color: '#94a3b8', minWidth: '32px', minHeight: '32px' }}
           >
             🗑️
           </button>
-        )}
       </div>
       <input
         value={name}
-        readOnly={locked}
         autoFocus={autoFocus}
         maxLength={RULE_NAME_MAX}
         placeholder="ルール名(例: 魔法カード3枚まで)"
         onChange={e => change('name', e.target.value)}
-        onFocus={() => !locked && setFocused('name')}
+        onFocus={() => setFocused('name')}
         onBlur={() => { setFocused(null); save(); }}
         style={{ ...fieldStyle('name'), padding: '8px 10px', fontSize: '1rem', fontWeight: 700, minHeight: '40px' }}
       />
       <textarea
         value={description}
-        readOnly={locked}
         maxLength={RULE_DESCRIPTION_MAX}
         rows={description ? Math.min(6, description.split('\n').length + 1) : 2}
-        placeholder={locked ? '' : 'ルールの内容・説明(任意)'}
+        placeholder="ルールの内容・説明(任意)"
         onChange={e => change('description', e.target.value)}
-        onFocus={() => !locked && setFocused('description')}
+        onFocus={() => setFocused('description')}
         onBlur={() => { setFocused(null); save(); }}
         style={{ ...fieldStyle('description'), padding: '6px 10px', fontSize: '0.875rem', lineHeight: 1.6, marginTop: '4px', resize: 'vertical', color: '#475569' }}
       />

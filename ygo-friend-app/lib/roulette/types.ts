@@ -7,7 +7,9 @@ export interface RestrictionRule {
   description: string;
   /** 削除済み(論理削除)。過去の抽選結果の表示は、抽選時点の内容で残る */
   archived?: boolean;
-  /** メンバーの提出から承認されたルールなら、提出したメンバーの名前 */
+  /** 登録したメンバーの ID(管理者が登録したルールにはない) */
+  memberId?: string;
+  /** 登録したメンバーの名前(表示用。メンバーが外れても残る) */
   proposedBy?: string;
   createdAt: string;
   updatedAt: string;
@@ -21,26 +23,19 @@ export interface Member {
 }
 
 /**
- * メンバーが提出した縛りルール
- * - pending  : 承認待ち(本人が編集・削除できる)
- * - approved : 承認済み(正式なルール一覧に入る。本人は編集・削除できない)
- * - rejected : 却下(本人が直すと承認待ちに戻る)
+ * 以前の「提出 → 承認」方式で使っていた提出データ。
+ * 今はメンバーの登録がそのままルールになるため、移行(lib/roulette/seed.ts)でだけ読む
  */
-export type ProposalStatus = 'pending' | 'approved' | 'rejected';
-
-export interface RuleProposal {
+export interface LegacyRuleProposal {
   id: string;
   memberId: string;
-  /** 提出時点のメンバー名(メンバーが削除・改名されても表示できるように) */
   memberName: string;
   name: string;
   description: string;
-  status: ProposalStatus;
-  /** 承認されたときに作られた正式なルールの ID */
+  status: 'pending' | 'approved' | 'rejected';
   ruleId?: string;
   createdAt: string;
   updatedAt: string;
-  decidedAt?: string;
 }
 
 /**

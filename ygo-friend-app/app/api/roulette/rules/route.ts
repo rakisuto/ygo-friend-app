@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin } from '@/lib/auth';
 import { ensureSeeded } from '@/lib/roulette/seed';
-import { getProposals, getRules, saveProposals, saveRules, withLock, LockError, PROPOSALS_LOCK, RULES_LOCK } from '@/lib/roulette/store';
+import { getRules, saveRules, withLock, LockError, RULES_LOCK } from '@/lib/roulette/store';
 import { MAX_RULES, validateRuleText as validateText } from '@/lib/roulette/draw';
 import type { RestrictionRule } from '@/lib/roulette/types';
 
@@ -78,14 +78,6 @@ export async function PUT(req: NextRequest) {
       await saveRules(rules.map(r => (r.id === id ? next : r)));
       return next;
     });
-    // 提出から承認されたルールなら、「みんなの提出」の表示もルールの名前・説明に合わせる
-    if (name !== undefined || description !== undefined) {
-      await withLock(PROPOSALS_LOCK, async () => {
-        const proposals = await getProposals();
-        if (!proposals.some(p => p.ruleId === id)) return;
-        await saveProposals(proposals.map(p => (p.ruleId === id ? { ...p, name: updated.name, description: updated.description } : p)));
-      });
-    }
     return NextResponse.json(updated);
   } catch (e) {
     if (e instanceof RangeError) return NextResponse.json({ error: e.message }, { status: 400 });
