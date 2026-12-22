@@ -176,13 +176,31 @@ export default function RestrictionRulesPage() {
                   ) : (
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, color: '#1e293b', overflowWrap: 'anywhere' }}>
-                          {rule.name}
-                          {rule.proposedBy && <span style={{ fontSize: '0.7rem', fontWeight: 400, color: '#94a3b8', marginLeft: '8px' }}>提出: {rule.proposedBy}</span>}
-                        </div>
+                        <div style={{ fontWeight: 700, color: '#1e293b', overflowWrap: 'anywhere' }}>{rule.name}</div>
                         {rule.description && (
                           <div style={{ fontSize: '0.8125rem', color: '#475569', marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.6 }}>{rule.description}</div>
                         )}
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '8px', fontSize: '0.75rem', color: '#64748b' }}>
+                          提出者
+                          <select
+                            value={members.find(m => m.name === rule.proposedBy)?.id ?? (rule.proposedBy ? 'unknown' : '')}
+                            onChange={e => {
+                              const memberId = e.target.value;
+                              const label = members.find(m => m.id === memberId)?.name ?? 'なし';
+                              run(
+                                () => adminFetch('/api/roulette/rules/submitter', { method: 'POST', body: JSON.stringify({ ruleId: rule.id, memberId }) }),
+                                `「${rule.name}」の提出者を${label}にしました`
+                              ).catch(() => {});
+                            }}
+                            style={{ minHeight: '32px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8125rem', background: '#fff', color: '#1e293b' }}
+                          >
+                            <option value="">なし</option>
+                            {rule.proposedBy && !members.some(m => m.name === rule.proposedBy) && (
+                              <option value="unknown" disabled>{rule.proposedBy}(メンバーにいません)</option>
+                            )}
+                            {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                          </select>
+                        </label>
                       </div>
                       <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
                         <Button variant="outline" onClick={() => setEditingId(rule.id)} style={{ padding: '6px 10px' }}>✏️</Button>

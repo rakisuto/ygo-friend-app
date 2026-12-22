@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin } from '@/lib/auth';
 import { ensureSeeded } from '@/lib/roulette/seed';
-import { getMembers, saveMembers, withLock, MEMBERS_LOCK } from '@/lib/roulette/store';
+import {
+  getMembers, getProposals, getRules, saveMembers, saveProposals, saveRules, withLock, MEMBERS_LOCK, PROPOSALS_LOCK, RULES_LOCK,
+} from '@/lib/roulette/store';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 
 const NAME_MAX = 20;
@@ -55,8 +57,19 @@ export async function PUT(req: NextRequest) {
       const list = await getMembers();
       if (!list.some(m => m.id === body.id)) throw new RouletteError('メンバーが見つかりません', 404);
       if (list.some(m => m.name === name && m.id !== body.id)) throw new RouletteError('同じ名前のメンバーがすでにいます');
+      const oldName = list.find(m => m.id === body.id)!.name;
       const next = list.map(m => (m.id === body.id ? { ...m, name } : m));
       await saveMembers(next);
+      // 提出したルール・採用ルールの提出者の表示も新しい名前にする
+      await withLock(PROPOSALS_LOCK, () =>
+        withLock(RULES_LOCK, async () => {
+          const proposals = await getProposals();
+          const ruleIds = new Set(proposals.filter(p => p.memberId === body.id).map(p => p.ruleId).filter(Boolean));
+          await saveProposals(proposals.map(p => (p.memberId === body.id ? { ...p, memberName: name } : p)));
+          const rules = await getRules();
+          await saveRules(rules.map(r => (ruleIds.has(r.id) || r.proposedBy === oldName ? { ...r, proposedBy: name } : r)));
+        })
+      );
       return next;
     });
     return NextResponse.json(members);
