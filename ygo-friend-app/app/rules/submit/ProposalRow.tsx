@@ -56,6 +56,8 @@ export default function ProposalRow({
   const saving = useRef(false);
   const again = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** 削除ボタンを押した後(削除ボタンを押すとフォーカスが外れて保存が走るため、その保存を打ち消す) */
+  const removed = useRef(false);
 
   const status: ProposalStatus | 'draft' = proposal?.status ?? 'draft';
   const locked = status === 'approved';
@@ -73,7 +75,7 @@ export default function ProposalRow({
 
   const save = async () => {
     clearTimeout(timer.current);
-    if (!dirty.current) return;
+    if (removed.current || !dirty.current) return;
     if (saving.current) {
       again.current = true;
       return;
@@ -104,6 +106,11 @@ export default function ProposalRow({
         return;
       }
       idRef.current = (data as RuleProposal).id;
+      if (removed.current) {
+        // 保存中に削除された行: 保存できてしまった分を消す
+        await fetch(`/api/restriction/proposals/${idRef.current}?memberId=${encodeURIComponent(memberId)}`, { method: 'DELETE' }).catch(() => {});
+        return;
+      }
       setSaveState('saved');
       onSaved(data as RuleProposal);
     } catch {
@@ -130,16 +137,19 @@ export default function ProposalRow({
   };
 
   const remove = async () => {
+    clearTimeout(timer.current);
     if (!idRef.current) {
+      removed.current = true;
       onRemove();
       return;
     }
     if (!confirm(`「${latest.current.name || '(名前なし)'}」を削除しますか？`)) return;
-    clearTimeout(timer.current);
+    removed.current = true;
     try {
       const res = await fetch(`/api/restriction/proposals/${idRef.current}?memberId=${encodeURIComponent(memberId)}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok && res.status !== 404) {
+        removed.current = false;
         setSaveState('error');
         setMessage(data?.error ?? '削除できませんでした');
         if (res.status === 409) onConflict();
@@ -147,6 +157,7 @@ export default function ProposalRow({
       }
       onRemove();
     } catch {
+      removed.current = false;
       setSaveState('error');
       setMessage('通信に失敗しました');
     }

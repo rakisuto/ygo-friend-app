@@ -12,6 +12,7 @@ type Tab = 'mine' | 'everyone' | 'rules';
 type Entry = { key: string; proposal?: RuleProposal; autoFocus?: boolean };
 
 const card: React.CSSProperties = {
+  fontFamily: 'inherit',
   background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
 };
 
@@ -118,7 +119,7 @@ export default function RuleSubmitPage() {
 
   return (
     <main className="page-main" style={{ maxWidth: '720px' }}>
-      <h1 className="reisho" style={{ fontSize: 'clamp(1.4rem, 5vw, 1.8rem)', fontWeight: 'bold', color: '#1e293b' }}>📝 縛りルール提出</h1>
+      <h1 style={{ fontSize: 'clamp(1.4rem, 5vw, 1.8rem)', fontWeight: 'bold', color: '#1e293b' }}>📝 縛りルール提出</h1>
       <p style={{ fontSize: '0.8125rem', color: '#64748b', margin: '4px 0 16px', lineHeight: 1.7 }}>
         提出したルールは、管理者が承認すると正式なルールになり、抽選に使われるようになります。承認されるまでは自由に直したり削除したりできます。
       </p>
@@ -133,7 +134,7 @@ export default function RuleSubmitPage() {
             type="button"
             onClick={() => setTab(key)}
             style={{
-              flex: 1, minHeight: '40px', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.8125rem',
+              flex: 1, minHeight: '40px', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '0.8125rem', fontFamily: 'inherit',
               background: tab === key ? '#fff' : 'transparent', color: tab === key ? '#1e293b' : '#64748b',
               boxShadow: tab === key ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
             }}
@@ -156,7 +157,7 @@ export default function RuleSubmitPage() {
                 id="member"
                 value={selected ? memberId : ''}
                 onChange={e => selectMember(e.target.value)}
-                style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '1rem', background: '#fff', color: '#1e293b' }}
+                style={{ width: '100%', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '1rem', fontFamily: 'inherit', background: '#fff', color: '#1e293b' }}
               >
                 <option value="">名前を選んでください</option>
                 {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -184,7 +185,10 @@ export default function RuleSubmitPage() {
                       memberId={memberId}
                       autoFocus={e.autoFocus}
                       onSaved={p => onSaved(e.key, p)}
-                      onRemove={() => onRemove(e.key)}
+                      onRemove={() => {
+                        onRemove(e.key);
+                        load();
+                      }}
                       onConflict={load}
                     />
                   ))}
@@ -193,7 +197,7 @@ export default function RuleSubmitPage() {
               <button
                 type="button"
                 onClick={addRow}
-                style={{ width: '100%', marginTop: '12px', minHeight: '44px', borderRadius: '10px', border: '2px dashed #93c5fd', background: '#eff6ff', color: '#1d4ed8', fontWeight: 700, fontSize: '0.9375rem', cursor: 'pointer' }}
+                style={{ width: '100%', marginTop: '12px', minHeight: '44px', borderRadius: '10px', border: '2px dashed #93c5fd', background: '#eff6ff', color: '#1d4ed8', fontWeight: 700, fontSize: '0.9375rem', fontFamily: 'inherit', cursor: 'pointer' }}
               >
                 ＋ ルール追加
               </button>
