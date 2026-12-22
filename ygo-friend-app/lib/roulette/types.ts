@@ -7,8 +7,40 @@ export interface RestrictionRule {
   description: string;
   /** 削除済み(論理削除)。過去の抽選結果の表示は、抽選時点の内容で残る */
   archived?: boolean;
+  /** メンバーの提出から承認されたルールなら、提出したメンバーの名前 */
+  proposedBy?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** ルールを提出するメンバー(管理画面で登録する) */
+export interface Member {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+/**
+ * メンバーが提出した縛りルール
+ * - pending  : 承認待ち(本人が編集・削除できる)
+ * - approved : 承認済み(正式なルール一覧に入る。本人は編集・削除できない)
+ * - rejected : 却下(本人が直すと承認待ちに戻る)
+ */
+export type ProposalStatus = 'pending' | 'approved' | 'rejected';
+
+export interface RuleProposal {
+  id: string;
+  memberId: string;
+  /** 提出時点のメンバー名(メンバーが削除・改名されても表示できるように) */
+  memberName: string;
+  name: string;
+  description: string;
+  status: ProposalStatus;
+  /** 承認されたときに作られた正式なルールの ID */
+  ruleId?: string;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt?: string;
 }
 
 /**

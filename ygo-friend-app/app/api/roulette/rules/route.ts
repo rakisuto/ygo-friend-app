@@ -2,24 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin } from '@/lib/auth';
 import { getRules, saveRules, withLock, LockError, RULES_LOCK } from '@/lib/roulette/store';
-import { MAX_RULES } from '@/lib/roulette/draw';
+import { MAX_RULES, validateRuleText as validateText } from '@/lib/roulette/draw';
 import type { RestrictionRule } from '@/lib/roulette/types';
-
-const NAME_MAX = 40;
-const DESCRIPTION_MAX = 500;
 
 function errorResponse(e: unknown) {
   if (e instanceof LockError) return NextResponse.json({ error: e.message }, { status: 409 });
   const message = e instanceof Error ? e.message : String(e);
   return NextResponse.json({ error: message }, { status: 500 });
-}
-
-function validateText(name: unknown, description: unknown): string | null {
-  if (typeof name !== 'string' || !name.trim()) return 'ルール名を入力してください';
-  if (name.trim().length > NAME_MAX) return `ルール名は${NAME_MAX}文字以内にしてください`;
-  if (typeof description !== 'string') return '説明の形式が正しくありません';
-  if (description.length > DESCRIPTION_MAX) return `説明は${DESCRIPTION_MAX}文字以内にしてください`;
-  return null;
 }
 
 // ルール一覧(公開。名前と説明だけなので誰でも読める)

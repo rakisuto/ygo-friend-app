@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { RestrictionRule } from '@/lib/roulette/types';
-import { MAX_RULES, MIN_POOL_RULES } from '@/lib/roulette/draw';
+import type { Member, RestrictionRule, RuleProposal } from '@/lib/roulette/types';
+import { MAX_RULES, MIN_POOL_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
 import { Button, Card, inputStyle, Message, usePinGate } from '../_components/admin-ui';
+import { MemberSection, ProposalSection } from './sections';
 
-const NAME_MAX = 40;
-const DESCRIPTION_MAX = 500;
 
 function RuleForm({
   initial, submitLabel, onSubmit, onCancel,
@@ -73,10 +72,20 @@ export default function RestrictionRulesPage() {
   const [query, setQuery] = useState('');
   const [showArchived, setShowArchived] = useState(false);
 
+  const [members, setMembers] = useState<Member[]>([]);
+  const [proposals, setProposals] = useState<RuleProposal[]>([]);
+
   const load = () =>
-    fetch('/api/roulette/rules', { cache: 'no-store' })
-      .then(r => r.json())
-      .then(data => setRules(Array.isArray(data) ? data : []))
+    Promise.all([
+      fetch('/api/roulette/rules', { cache: 'no-store' }).then(r => r.json()),
+      fetch('/api/restriction/members', { cache: 'no-store' }).then(r => r.json()),
+      fetch('/api/restriction/proposals', { cache: 'no-store' }).then(r => r.json()),
+    ])
+      .then(([r, m, p]) => {
+        setRules(Array.isArray(r) ? r : []);
+        setMembers(Array.isArray(m) ? m : []);
+        setProposals(Array.isArray(p) ? p : []);
+      })
       .catch(() => setError('ルールを読み込めませんでした'));
 
   useEffect(() => {
@@ -118,6 +127,8 @@ export default function RestrictionRulesPage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <Message text={error} kind="error" />
         <Message text={notice} kind="success" />
+
+        <ProposalSection proposals={proposals} members={members} adminFetch={adminFetch} run={run} />
 
         <Card>
           <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b', marginBottom: '12px' }}>
@@ -165,7 +176,10 @@ export default function RestrictionRulesPage() {
                   ) : (
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, color: '#1e293b', overflowWrap: 'anywhere' }}>{rule.name}</div>
+                        <div style={{ fontWeight: 700, color: '#1e293b', overflowWrap: 'anywhere' }}>
+                          {rule.name}
+                          {rule.proposedBy && <span style={{ fontSize: '0.7rem', fontWeight: 400, color: '#94a3b8', marginLeft: '8px' }}>提出: {rule.proposedBy}</span>}
+                        </div>
                         {rule.description && (
                           <div style={{ fontSize: '0.8125rem', color: '#475569', marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.6 }}>{rule.description}</div>
                         )}
@@ -218,6 +232,8 @@ export default function RestrictionRulesPage() {
             )}
           </Card>
         )}
+
+        <MemberSection members={members} adminFetch={adminFetch} run={run} />
       </div>
     </main>
   );
