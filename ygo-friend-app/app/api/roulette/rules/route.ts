@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin } from '@/lib/auth';
+import { ensureSeeded } from '@/lib/roulette/seed';
 import { getRules, saveRules, withLock, LockError, RULES_LOCK } from '@/lib/roulette/store';
 import { MAX_RULES, validateRuleText as validateText } from '@/lib/roulette/draw';
 import type { RestrictionRule } from '@/lib/roulette/types';
@@ -14,6 +15,7 @@ function errorResponse(e: unknown) {
 // ルール一覧(公開。名前と説明だけなので誰でも読める)
 export async function GET() {
   try {
+    await ensureSeeded();
     return NextResponse.json(await getRules());
   } catch (e) {
     return errorResponse(e);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdmin } from '@/lib/auth';
+import { ensureSeeded } from '@/lib/roulette/seed';
 import { getMembers, saveMembers, withLock, MEMBERS_LOCK } from '@/lib/roulette/store';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 
@@ -16,6 +17,7 @@ function validName(name: unknown): string {
 // メンバー一覧(公開。ルール提出ページの名前の選択肢)
 export async function GET() {
   try {
+    await ensureSeeded();
     return NextResponse.json(await getMembers(), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return rouletteErrorResponse(e);

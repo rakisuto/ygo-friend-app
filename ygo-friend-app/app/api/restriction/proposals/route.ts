@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
+import { ensureSeeded } from '@/lib/roulette/seed';
 import { getMembers, getProposals, saveProposals, withLock, PROPOSALS_LOCK } from '@/lib/roulette/store';
 import { validateRuleText } from '@/lib/roulette/draw';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
@@ -11,6 +12,7 @@ const MAX_OPEN_PER_MEMBER = 30;
 // 提出されたルールの一覧(公開。ほかのメンバーの提出状況も見られる)
 export async function GET() {
   try {
+    await ensureSeeded();
     return NextResponse.json(await getProposals(), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return rouletteErrorResponse(e);
