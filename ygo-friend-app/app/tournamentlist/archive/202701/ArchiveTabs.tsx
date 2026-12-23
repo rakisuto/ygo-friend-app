@@ -40,8 +40,8 @@ export default function ArchiveTabs({ season, activeTab, deckImages, deckImageLi
   const roulette = useLiveRoulette(TOURNAMENT_ID, initialRoulette);
   const [myName] = useMyPlayerName();
   /** その回に紐付いた最新の抽選 */
-  const drawForSession = (sessionId: string) =>
-    [...(roulette?.draws ?? [])].reverse().find(d => d.sessionId === sessionId);
+  // その回の縛り(自動抽選・ルーレットの両方)
+  const drawsForSession = (sessionId: string) => (roulette?.draws ?? []).filter(d => d.sessionId === sessionId);
 
   // 確定した試合だけを順位・勝ち点・成績に反映する。
   // 試合表には未確定の試合の対戦カードも出すが、勝者は確定するまで未定として表示する。
@@ -104,8 +104,14 @@ export default function ArchiveTabs({ season, activeTab, deckImages, deckImageLi
           deckImages={deckImages}
           deckImageLibrary={deckImageLibrary}
           renderSessionExtra={sessionId => {
-            const draw = drawForSession(sessionId);
-            return draw ? <SessionRestrictionCard draw={draw} myName={myName} onOpenTab={() => handleTabChange('restriction')} /> : null;
+            const draws = drawsForSession(sessionId);
+            return draws.length > 0 ? (
+              <>
+                {draws.map(draw => (
+                  <SessionRestrictionCard key={draw.id} draw={draw} myName={myName} onOpenTab={() => handleTabChange('restriction')} />
+                ))}
+              </>
+            ) : null;
           }}
         />
       )}

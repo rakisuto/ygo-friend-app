@@ -1,0 +1,284 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { v4 as uuidv4 } from 'uuid';
+import type { RestrictionRule } from '@/lib/roulette/types';
+import type { WheelItem, WheelList } from '@/lib/wheel/types';
+import {
+  autoColors, boardItems, readableTextColor, WHEEL_ITEM_DESCRIPTION_MAX, WHEEL_ITEM_TITLE_MAX, WHEEL_LIST_NAME_MAX, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS,
+} from '@/lib/wheel/logic';
+import { ROULETTE_TOURNAMENTS } from '@/lib/tournament/registry';
+import WheelSvg from '@/app/wheel/_components/WheelSvg';
+import { Button, Card, inputStyle, Message, usePinGate } from '../_components/admin-ui';
+
+const AUTOSAVE_DELAY_MS = 800;
+type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+function ColorPicker({ label, value, onChange }: { label: string; value?: string; onChange: (v: string | undefined) => void }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', color: '#64748b' }}>
+      {label}
+      <input
+        type="color"
+        value={value ?? '#ffffff'}
+        onChange={e => onChange(e.target.value)}
+        aria-label={`${label}を選ぶ`}
+        style={{ width: '32px', height: '28px', padding: 0, border: '1px solid #cbd5e1', borderRadius: '6px', background: 'none', cursor: 'pointer', opacity: value ? 1 : 0.5 }}
+      />
+      {value ? (
+        <button type="button" onClick={() => onChange(undefined)} aria-label={`${label}をなしにする`} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px 4px' }}>✕</button>
+      ) : (
+        <span style={{ color: '#94a3b8' }}>なし</span>
+      )}
+    </span>
+  );
+}
+
+export default function WheelListsPage() {
+  const { pin, gate, adminFetch } = usePinGate();
+  const [lists, setLists] = useState<WheelList[] | null>(null);
+  const [selectedId, setSelectedId] = useState('');
+  const [name, setName] = useState('');
+  const [items, setItems] = useState<WheelItem[]>([]);
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pending = useRef<{ id: string; name: string; items: WheelItem[] } | null>(null);
+  const adminFetchRef = useRef(adminFetch);
+  adminFetchRef.current = adminFetch;
+
+  const load = useCallback(async () => {
+    const res = await fetch('/api/wheel/lists', { cache: 'no-store' });
+    const data = await res.json();
+    setLists(Array.isArray(data) ? data : []);
+    return Array.isArray(data) ? (data as WheelList[]) : [];
+  }, []);
+
+  useEffect(() => {
+    if (pin) load().catch(() => setError('リストを読み込めませんでした'));
+  }, [pin, load]);
+
+  /** 保存待ちの内容を保存する */
+  const flush = useCallback(async () => {
+    clearTimeout(timer.current);
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    setSaveState('saving');
+    try {
+      const saved = await adminFetchRef.current<WheelList>('/api/wheel/lists', { method: 'PUT', body: JSON.stringify(p) });
+      setLists(prev => prev?.map(l => (l.id === saved.id ? saved : l)) ?? prev);
+      setSaveState(pending.current ? 'saving' : 'saved');
+      setError('');
+    } catch (e) {
+      setSaveState('error');
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  /** 編集した内容を、少し待ってから自動で保存する */
+  const change = (nextName: string, nextItems: WheelItem[]) => {
+    setName(nextName);
+    setItems(nextItems);
+    if (!selectedId) return;
+    pending.current = { id: selectedId, name: nextName, items: nextItems };
+    setSaveState('idle');
+    clearTimeout(timer.current);
+    timer.current = setTimeout(flush, AUTOSAVE_DELAY_MS);
+  };
+
+  const open = async (id: string) => {
+    await flush();
+    const list = lists?.find(l => l.id === id);
+    setSelectedId(id);
+    setName(list?.name ?? '');
+    setItems(list?.items ?? []);
+    setSaveState('idle');
+    setError('');
+  };
+
+  const create = async (listName: string, fromItems: Omit<WheelItem, 'id'>[] = []) => {
+    await flush();
+    setError('');
+    try {
+      const created = await adminFetch<WheelList>('/api/wheel/lists', { method: 'POST', body: JSON.stringify({ name: listName, items: fromItems }) });
+      setLists(prev => [...(prev ?? []), created]);
+      setSelectedId(created.id);
+      setName(created.name);
+      setItems(created.items);
+      setNotice(`「${created.name}」を作成しました`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const updateItem = (id: string, patch: Partial<WheelItem>) =>
+    change(name, items.map(i => (i.id === id ? { ...i, ...patch } : i)));
+
+  if (!pin) return gate;
+
+  const current = lists?.find(l => l.id === selectedId);
+  const previewItems = boardItems(items);
+  const wheelPath = `/wheel/${ROULETTE_TOURNAMENTS[0]?.id ?? ''}`;
+
+  return (
+    <main className="page-main" style={{ maxWidth: '760px', fontFamily: '"Meiryo", "メイリオ", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+        <Link href="/tournament/admin" style={{ fontSize: '0.875rem', color: '#2563eb' }}>◀ 管理画面へ戻る</Link>
+        <Link href={wheelPath} style={{ fontSize: '0.875rem', color: '#2563eb' }}>🎡 ルーレットへ ▶</Link>
+      </div>
+      <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#1e293b', marginBottom: '4px' }}>📋 ルーレットのリスト</h1>
+      <p style={{ fontSize: '0.8125rem', color: '#64748b', marginBottom: '16px', lineHeight: 1.7 }}>
+        ルーレットに出す項目のリストです。回すときに、どのリストを使うかを選びます。編集した内容は自動で保存されます。
+      </p>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <Message text={error} kind="error" />
+        <Message text={notice} kind="success" />
+
+        <Card>
+          <label htmlFor="list" style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>編集するリスト</label>
+          <select id="list" value={selectedId} onChange={e => open(e.target.value)} style={{ ...inputStyle, fontFamily: 'inherit' }}>
+            <option value="">{lists === null ? '読み込み中...' : `選んでください(${lists.length}個)`}</option>
+            {lists?.map(l => <option key={l.id} value={l.id}>{l.name}({boardItems(l.items).length}件)</option>)}
+          </select>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+            <Button onClick={() => { const n = prompt('新しいリストの名前', ''); if (n?.trim()) create(n.trim()); }}>＋ 新しいリスト</Button>
+            <Button
+              variant="outline"
+              onClick={async () => {
+                const rules = ((await (await fetch('/api/roulette/rules', { cache: 'no-store' })).json()) as RestrictionRule[]).filter(r => !r.archived);
+                if (rules.length === 0) { setError('縛りルールがありません'); return; }
+                if (!confirm(`今の縛りルール${rules.length}個から、新しいリストを作りますか？`)) return;
+                create('縛りルール', rules.slice(0, WHEEL_MAX_ITEMS).map(r => ({ title: r.name, description: r.description })));
+              }}
+            >
+              ⛓️ 縛りルールから作成
+            </Button>
+          </div>
+        </Card>
+
+        {current && (
+          <>
+            <Card>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                <input
+                  value={name}
+                  maxLength={WHEEL_LIST_NAME_MAX}
+                  onChange={e => change(e.target.value, items)}
+                  onBlur={flush}
+                  aria-label="リスト名"
+                  style={{ ...inputStyle, fontWeight: 700, fontSize: '1.0625rem', fontFamily: 'inherit' }}
+                />
+                <Button
+                  variant="outline"
+                  style={{ color: '#dc2626', flexShrink: 0 }}
+                  onClick={async () => {
+                    if (!confirm(`「${current.name}」を削除しますか？\n(これまでのルーレットの結果は残ります)`)) return;
+                    clearTimeout(timer.current);
+                    pending.current = null;
+                    try {
+                      await adminFetch(`/api/wheel/lists?id=${encodeURIComponent(current.id)}`, { method: 'DELETE' });
+                      setSelectedId('');
+                      setNotice(`「${current.name}」を削除しました`);
+                      await load();
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : String(e));
+                    }
+                  }}
+                >
+                  🗑️ 削除
+                </Button>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                <span style={{ fontSize: '0.8125rem', color: previewItems.length < WHEEL_MIN_ITEMS ? '#b45309' : '#64748b' }}>
+                  項目 {items.length}/{WHEEL_MAX_ITEMS}
+                  {previewItems.length < WHEEL_MIN_ITEMS && `(回すには${WHEEL_MIN_ITEMS}件以上必要です)`}
+                </span>
+                <span style={{ fontSize: '0.75rem', color: saveState === 'error' ? '#dc2626' : '#94a3b8' }}>
+                  {saveState === 'saving' && '保存中...'}
+                  {saveState === 'saved' && '✓ 保存しました'}
+                  {saveState === 'error' && '保存できませんでした'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                <Button variant="outline" disabled={items.length === 0} onClick={() => change(name, autoColors(items))}>🎨 色を自動で割り当て</Button>
+                <Button variant="outline" disabled={items.length === 0} onClick={() => change(name, items.map(i => ({ ...i, bgColor: undefined, textColor: undefined })))}>色をすべてなしにする</Button>
+              </div>
+
+              <ul style={{ padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {items.map((item, i) => (
+                  <li key={item.id} style={{ listStyle: 'none', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', borderLeft: `6px solid ${item.bgColor ?? '#e2e8f0'}` }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '0.75rem', color: '#94a3b8', minWidth: '1.6em' }}>{i + 1}</span>
+                      <input
+                        value={item.title}
+                        maxLength={WHEEL_ITEM_TITLE_MAX}
+                        placeholder="タイトル"
+                        autoFocus={!item.title && i === items.length - 1}
+                        onChange={e => updateItem(item.id, { title: e.target.value })}
+                        onBlur={flush}
+                        style={{
+                          ...inputStyle, fontWeight: 700, fontFamily: 'inherit',
+                          background: item.bgColor ?? '#fff', color: item.textColor ?? (item.bgColor ? readableTextColor(item.bgColor) : '#1e293b'),
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label="削除"
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => change(name, items.filter(x => x.id !== item.id))}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', color: '#94a3b8', padding: '4px 6px', minWidth: '32px', minHeight: '32px' }}
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                    <textarea
+                      value={item.description}
+                      maxLength={WHEEL_ITEM_DESCRIPTION_MAX}
+                      placeholder="詳細(任意)"
+                      rows={item.description ? Math.min(5, item.description.split('\n').length + 1) : 1}
+                      onChange={e => updateItem(item.id, { description: e.target.value })}
+                      onBlur={flush}
+                      style={{ ...inputStyle, marginTop: '6px', fontSize: '0.875rem', fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.6 }}
+                    />
+                    <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px' }}>
+                      <ColorPicker label="文字色" value={item.textColor} onChange={v => updateItem(item.id, { textColor: v })} />
+                      <ColorPicker
+                        label="背景色"
+                        value={item.bgColor}
+                        onChange={v => updateItem(item.id, { bgColor: v, ...(v && !item.textColor ? { textColor: readableTextColor(v) } : {}) })}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                disabled={items.length >= WHEEL_MAX_ITEMS}
+                onClick={() => change(name, [...items, { id: uuidv4(), title: '', description: '' }])}
+                style={{
+                  width: '100%', marginTop: '12px', minHeight: '44px', borderRadius: '10px', border: '2px dashed #93c5fd', background: '#eff6ff',
+                  color: '#1d4ed8', fontWeight: 700, fontSize: '0.9375rem', fontFamily: 'inherit', cursor: items.length >= WHEEL_MAX_ITEMS ? 'not-allowed' : 'pointer',
+                  opacity: items.length >= WHEEL_MAX_ITEMS ? 0.5 : 1,
+                }}
+              >
+                {items.length >= WHEEL_MAX_ITEMS ? `項目は${WHEEL_MAX_ITEMS}個までです` : '＋ 項目を追加'}
+              </button>
+            </Card>
+
+            <Card>
+              <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b', marginBottom: '10px' }}>プレビュー</h2>
+              <WheelSvg items={previewItems} excludedIds={[]} rotation={0} transitionMs={0} />
+            </Card>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

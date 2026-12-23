@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import type { Player, Session } from '@/app/tournament/types';
 import type { PublicRoulette } from '@/lib/roulette/types';
@@ -27,6 +28,12 @@ export default function RestrictionTab({ roulette, players, sessions }: Props) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <Link
+        href={`/wheel/${roulette?.tournamentId ?? '202701'}`}
+        style={{ ...glass, padding: '12px 16px', display: 'block', textAlign: 'center', color: '#fde68a', fontWeight: 800, textDecoration: 'none' }}
+      >
+        🎡 ルーレットを見る ▶
+      </Link>
       {/* 自分の名前・表示切り替え */}
       <div style={{ ...glass, padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8125rem', color: 'rgba(226,232,240,0.9)' }}>

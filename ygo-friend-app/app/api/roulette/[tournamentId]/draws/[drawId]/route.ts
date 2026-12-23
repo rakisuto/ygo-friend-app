@@ -26,7 +26,14 @@ function findDraw(roulette: TournamentRoulette, drawId: string): { draw: Draw; i
  * 「前回分を除外」の設定があるため、古い抽選を変えると、その後の抽選の前提が崩れてしまう。
  */
 function assertLatest(roulette: TournamentRoulette, index: number) {
-  if (index !== roulette.draws.length - 1) throw new RouletteError('再抽選・削除ができるのは最新の抽選だけです');
+  // ルーレット(円盤)の結果は数えない
+  const latest = roulette.draws.reduce((last, d, i) => (d.source === 'wheel' ? last : i), -1);
+  if (index !== latest) throw new RouletteError('再抽選・削除ができるのは最新の抽選だけです');
+}
+
+/** その抽選より前の、最後の抽選(ルーレットの結果を除く) */
+function previousDraw(roulette: TournamentRoulette, index: number): Draw | undefined {
+  return roulette.draws.slice(0, index).filter(d => d.source !== 'wheel').at(-1);
 }
 
 // 発表・再抽選・ラベル変更(管理者のみ)
@@ -54,6 +61,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           break;
         case 'redraw':
         case 'redrawPlayer': {
+          if (draw.source === 'wheel') throw new RouletteError('ルーレットの結果は再抽選できません。ルーレット画面で回し直してください');
           assertLatest(roulette, index);
           const [rules, season] = await Promise.all([getRules(), getSeason(t)]);
           if (!season) throw new RouletteError('大会のシーズンが見つかりません');
@@ -63,7 +71,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           const settings = { ...roulette.settings, ruleIds: roulette.settings.ruleIds.filter(id => activeIds.has(id)) };
           const invalid = validateSettings(settings, activeRules.map(r => r.id), season.players.map(p => p.id));
           if (invalid) throw new RouletteError(`抽選設定を見直してください: ${invalid}`);
-          const previous = index > 0 ? roulette.draws[index - 1] : undefined;
+          const previous = previousDraw(roulette, index);
           const ruleSnapshots: Record<string, RuleSnapshot> = { ...draw.ruleSnapshots };
           for (const id of settings.ruleIds) {
             const r = activeRules.find(ar => ar.id === id)!;
@@ -135,8 +143,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const t = resolveTournament(params.tournamentId);
     const saved = await withLock(ROULETTE_LOCK(t.id), async () => {
       const roulette = await getRoulette(t.id);
-      const { index } = findDraw(roulette, params.drawId);
-      assertLatest(roulette, index);
+      const { draw, index } = findDraw(roulette, params.drawId);
+      // ルーレットの結果はいつでも削除できる
+      if (draw.source !== 'wheel') assertLatest(roulette, index);
       return saveRoulette({ ...roulette, draws: roulette.draws.filter((_, i) => i !== index) });
     });
     revalidateTournament(t);

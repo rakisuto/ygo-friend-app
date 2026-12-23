@@ -76,6 +76,8 @@ export interface Draw {
   label: string;
   /** 適用する回(Session.id)。未指定なら回に紐付けない */
   sessionId?: string;
+  /** wheel = ルーレット(円盤)で1人ずつ決めた結果をまとめたもの。再抽選・発表操作はない */
+  source?: 'wheel';
   /** live = 発表中 / done = 全員発表済み */
   status: 'live' | 'done';
   /** assignments の先頭から何人目まで発表したか */

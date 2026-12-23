@@ -1,0 +1,102 @@
+// ルーレット(円盤)の型。縛りルールの「自動抽選」とは別に、管理者がメンバーごとに1回ずつ回す
+
+/** リストの1項目 */
+export interface WheelItem {
+  id: string;
+  title: string;
+  description: string;
+  /** 文字色(#rrggbb)。なければ既定の色 */
+  textColor?: string;
+  /** 背景色(#rrggbb)。なければ既定の色(白・グレーの交互) */
+  bgColor?: string;
+}
+
+/** 保存しておく項目のリスト。回すときにどれか1つを選んでルーレットに反映する */
+export interface WheelList {
+  id: string;
+  name: string;
+  items: WheelItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 1回分の回転。サーバーが結果を決め、見ている全員の画面で同じように回って止まる */
+export interface WheelSpin {
+  id: string;
+  listId: string;
+  listName: string;
+  /** 回した時点の盤面(タイトルが空の項目は除く) */
+  items: WheelItem[];
+  /** 回した時点で止まらないようにしていた項目(グレー表示) */
+  excludedItemIds: string[];
+  resultItemId: string;
+  playerId: string;
+  playerName: string;
+  sessionId: string;
+  sessionLabel: string;
+  /** 回し始めた時刻(ミリ秒) */
+  startedAt: number;
+  durationMs: number;
+  /** 止まる位置(項目の幅の中の割合 0〜1)。全員の画面で同じ位置に止めるため */
+  offset: number;
+  /** 余分に回る回数 */
+  turns: number;
+  /** 大会の縛りルール(第N回)に反映したか */
+  applied: boolean;
+}
+
+/** リセットするまで覚えておく、選ばれた項目 */
+export interface WheelPick {
+  spinId: string;
+  listId: string;
+  itemId: string;
+  title: string;
+  description: string;
+  playerId: string;
+  playerName: string;
+  sessionLabel: string;
+  at: string;
+}
+
+/** 管理者が選んでいるもの(見ている人の画面にも同じ盤面を出すため保存する) */
+export interface WheelSelection {
+  listId?: string;
+  playerId?: string;
+  sessionId?: string;
+  updatedAt: number;
+}
+
+export interface WheelState {
+  tournamentId: string;
+  /** true ならメンバー間でも同じ項目に止まらない(同じメンバーへの重複は常に不可) */
+  avoidCrossDuplicate: boolean;
+  selection: WheelSelection;
+  picks: WheelPick[];
+  current?: WheelSpin;
+  version: number;
+  updatedAt: string;
+}
+
+/** 画面に出す盤面 */
+export interface WheelBoard {
+  listId: string;
+  listName: string;
+  items: WheelItem[];
+  excludedItemIds: string[];
+}
+
+/** 公開用の状態(誰でも見られる) */
+export interface PublicWheel {
+  tournamentId: string;
+  avoidCrossDuplicate: boolean;
+  selection: WheelSelection;
+  picks: WheelPick[];
+  current?: WheelSpin;
+  board?: WheelBoard;
+  lists: { id: string; name: string; count: number }[];
+  players: { id: string; name: string }[];
+  sessions: { id: string; label: string; date: string }[];
+  /** サーバーの現在時刻(ミリ秒)。回転の経過時間を端末の時計に左右されずに計算するため */
+  serverNow: number;
+  version: number;
+}
