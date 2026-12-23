@@ -7,6 +7,9 @@ import { landingAngle, segmentColors, WHEEL_MIN_ITEMS } from '@/lib/wheel/logic'
 import type { PublicWheel, WheelSpin } from '@/lib/wheel/types';
 import { usePinGate } from '@/app/tournament/admin/_components/admin-ui';
 import WheelSvg from '../_components/WheelSvg';
+import { audioReady, playFanfare, playStart, playTick, unlockAudio } from '../_components/sound';
+
+const SOUND_KEY = 'ygo:wheelSound';
 
 const POLL_MS = 2000;
 
@@ -49,6 +52,34 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
 
   const base = `/api/wheel/${params.tournamentId}`;
 
+  // 効果音(端末ごとにオン・オフを覚える。ブラウザの決まりで、画面を一度タップするまでは鳴らせない)
+  const [soundOn, setSoundOn] = useState(true);
+  const [audioOk, setAudioOk] = useState(false);
+  const soundRef = useRef(true);
+  soundRef.current = soundOn;
+  const rotorRef = useRef<SVGGElement>(null);
+
+  useEffect(() => {
+    setSoundOn(localStorage.getItem(SOUND_KEY) !== 'off');
+    const onTap = () => {
+      if (!soundRef.current) return;
+      unlockAudio();
+      setTimeout(() => setAudioOk(audioReady()), 150);
+    };
+    window.addEventListener('pointerdown', onTap);
+    return () => window.removeEventListener('pointerdown', onTap);
+  }, []);
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+    if (next) {
+      unlockAudio();
+      setTimeout(() => setAudioOk(audioReady()), 150);
+    }
+  };
+
   /** 新しい回転が来たら、残り時間で回して止める。読み込んだ時点で止まっていれば、その位置に置くだけ */
   const handleData = useCallback((next: PublicWheel) => {
     setData(next);
@@ -74,6 +105,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
       setShownSpin(spin);
       return;
     }
+    if (soundRef.current) playStart();
     const current = rotationRef.current;
     const to = current + spin.turns * 360 + mod(target - current, 360);
     rotationRef.current = to;
@@ -85,6 +117,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
     stopTimer.current = setTimeout(() => {
       setSpinning(false);
       setShownSpin(spin);
+      if (soundRef.current) playFanfare();
       // 管理者の画面が止まったら、結果を大会の縛りルールに反映する
       if (isAdminRef.current) {
         adminFetchRef.current<PublicWheel>(`${base}/apply`, { method: 'POST' }).then(d => setData(d)).catch(() => {});
@@ -115,6 +148,45 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
       clearTimeout(stopTimer.current);
     };
   }, [load]);
+
+  // 回転中: 区切りが針を通過するたびに「カチッ」と鳴らす(盤面の実際の角度を読み取るので、減速に合わせて間隔が広がる)
+  const spinItemCount = data?.current?.items.length ?? 0;
+  useEffect(() => {
+    if (!spinning || !soundOn || spinItemCount < 2) return;
+    const seg = 360 / spinItemCount;
+    let total = 0;
+    let prev: number | null = null;
+    let lastSlot: number | null = null;
+    let lastTickAt = 0;
+    let raf = 0;
+    const loop = () => {
+      const el = rotorRef.current;
+      if (el) {
+        const m = getComputedStyle(el).transform.match(/matrix\(([^,]+),\s*([^,]+)/);
+        if (m) {
+          const angle = (Math.atan2(parseFloat(m[2]), parseFloat(m[1])) * 180) / Math.PI;
+          if (prev !== null) {
+            let d = angle - prev;
+            if (d > 180) d -= 360;
+            if (d < -180) d += 360;
+            total += d;
+          }
+          prev = angle;
+          const slot = Math.floor(total / seg);
+          const now = performance.now();
+          // 速いときは鳴らしすぎないように間引く
+          if (lastSlot !== null && slot !== lastSlot && now - lastTickAt > 35) {
+            playTick();
+            lastTickAt = now;
+          }
+          lastSlot = slot;
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [spinning, soundOn, spinItemCount]);
 
   const call = async (fn: () => Promise<PublicWheel>) => {
     setBusy(true);
@@ -197,11 +269,27 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         <span style={{ color: '#64748b' }}>{data?.avoidCrossDuplicate ? 'メンバー間の重複なし' : 'メンバー間の重複あり'}</span>
       </div>
 
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+        {soundOn && !audioOk && <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>画面をタップすると音が出ます</span>}
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={soundOn}
+          style={{
+            border: '1px solid #cbd5e1', borderRadius: '999px', padding: '6px 14px', minHeight: '36px', cursor: 'pointer',
+            background: soundOn ? '#eff6ff' : '#fff', color: soundOn ? '#1d4ed8' : '#64748b', fontSize: '0.8125rem', fontWeight: 700, fontFamily: 'inherit',
+          }}
+        >
+          {soundOn ? '🔊 効果音オン' : '🔇 効果音オフ'}
+        </button>
+      </div>
+
       <WheelSvg
         items={board?.items ?? []}
         excludedIds={board?.excludedItemIds ?? []}
         rotation={rotation}
         transitionMs={transitionMs}
+        rotorRef={rotorRef}
         highlightId={!spinning && shownSpin && board?.listId === shownSpin.listId ? shownSpin.resultItemId : undefined}
       />
       {board && board.items.length === 0 && (

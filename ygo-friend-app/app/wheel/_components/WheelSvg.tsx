@@ -32,7 +32,7 @@ function labelStyle(n: number): { fontSize: number; maxChars: number } {
  * 項目 i は真上から時計回りに i 番目の区画になる。
  */
 export default function WheelSvg({
-  items, excludedIds, rotation, transitionMs, highlightId,
+  items, excludedIds, rotation, transitionMs, highlightId, rotorRef,
 }: {
   items: WheelItem[];
   excludedIds: string[];
@@ -40,6 +40,8 @@ export default function WheelSvg({
   transitionMs: number;
   /** 止まった項目(強調する) */
   highlightId?: string;
+  /** 回る部分。効果音のために、いまの角度を読み取る */
+  rotorRef?: React.Ref<SVGGElement>;
 }) {
   const n = items.length;
   const seg = n > 0 ? 360 / n : 360;
@@ -56,6 +58,7 @@ export default function WheelSvg({
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} style={{ width: '100%', height: '100%', display: 'block' }} role="img" aria-label="ルーレット">
         <circle cx={C} cy={C} r={R + 6} fill="#1e293b" />
         <g
+          ref={rotorRef}
           style={{
             transform: `rotate(${rotation}deg)`,
             transformOrigin: `${C}px ${C}px`,
