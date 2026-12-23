@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import type { Season } from '@/app/tournament/types';
 import type { Draw, ExcludePrevious, RestrictionRule, RouletteSettings, TournamentRoulette } from '@/lib/roulette/types';
 import { EXCLUDE_PREVIOUS_LABELS, MAX_RULES_PER_PLAYER, MIN_POOL_RULES } from '@/lib/roulette/draw';
+import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { findRouletteTournament } from '@/lib/tournament/registry';
 import { Button, Card, inputStyle, Message, usePinGate } from '../../_components/admin-ui';
 
@@ -22,6 +23,12 @@ function formatDateTime(iso?: string) {
   if (!iso) return '';
   const d = new Date(iso);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** チーム別にまとめたときの見出し(個人戦では何も出さない) */
+function GroupLabel({ group }: { group: { team: 'A' | 'B' | null; label: string | null } }) {
+  if (!group.label) return null;
+  return <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: group.team ? TEAM_COLORS[group.team].solid : '#64748b' }}>{group.label}</div>;
 }
 
 function Radio({ checked, onChange, label, sub }: { checked: boolean; onChange: () => void; label: string; sub?: string }) {
@@ -176,8 +183,10 @@ export default function RouletteAdminPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                 <div>
                   <span style={fieldLabel}>抽選対象のプレイヤー</span>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {players.map(p => (
+                  {groupByTeam(season, players, p => p).map(group => (
+                  <div key={group.label ?? 'all'} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
+                    <GroupLabel group={group} />
+                    {group.items.map(p => (
                       <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', cursor: 'pointer', minHeight: '40px' }}>
                         <input
                           type="checkbox"
@@ -188,6 +197,7 @@ export default function RouletteAdminPage() {
                       </label>
                     ))}
                   </div>
+                  ))}
                   {settings.targetPlayerIds.some(id => !players.some(p => p.id === id)) && (
                     <p style={{ fontSize: '0.75rem', color: '#d97706', marginTop: '6px' }}>シーズンの再生成などで見つからなくなったプレイヤーが含まれています。選び直して保存してください。</p>
                   )}
@@ -340,7 +350,10 @@ export default function RouletteAdminPage() {
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
-                    {draw.assignments.map((a, i) => {
+                    {groupByTeam(season, draw.assignments.map((a, i) => ({ a, i })), ({ a }) => ({ id: a.playerId, name: a.playerName })).map(group => (
+                    <div key={group.label ?? 'all'} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <GroupLabel group={group} />
+                    {group.items.map(({ a, i }) => {
                       const revealed = i < draw.revealedCount;
                       return (
                         <div key={a.playerId} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '8px', background: revealed ? '#f8fafc' : '#fffbeb', border: `1px solid ${revealed ? '#e2e8f0' : '#fde68a'}`, flexWrap: 'wrap' }}>
@@ -371,6 +384,8 @@ export default function RouletteAdminPage() {
                         </div>
                       );
                     })}
+                    </div>
+                    ))}
                     {draw.assignments.some(a => !players.some(p => p.id === a.playerId)) && (
                       <p style={{ fontSize: '0.75rem', color: '#d97706' }}>シーズンの再生成などで、今のプレイヤー一覧に見つからない人が含まれています(公開ページでは名前で照合して表示します)。</p>
                     )}

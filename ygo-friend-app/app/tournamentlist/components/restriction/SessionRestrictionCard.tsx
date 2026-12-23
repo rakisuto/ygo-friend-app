@@ -1,10 +1,11 @@
 'use client';
 
 import type { PublicDraw } from '@/lib/roulette/types';
-import { RuleChip } from './shared';
+import { groupByTeam, type TeamSource } from '@/lib/tournament/team';
+import { RuleChip, TeamHeading } from './shared';
 
 /** 「大会結果」タブで、その回に適用する縛りを試合表の上に出すカード */
-export default function SessionRestrictionCard({ draw, myName, onOpenTab }: { draw: PublicDraw; myName: string; onOpenTab?: () => void }) {
+export default function SessionRestrictionCard({ draw, season, myName, onOpenTab }: { draw: PublicDraw; season?: TeamSource; myName: string; onOpenTab?: () => void }) {
   const live = draw.status === 'live';
   const assignments = [...draw.assignments].sort((a, b) => Number(b.playerName === myName) - Number(a.playerName === myName));
   return (
@@ -31,8 +32,12 @@ export default function SessionRestrictionCard({ draw, myName, onOpenTab }: { dr
       {assignments.length === 0 ? (
         <div style={{ fontSize: '0.8125rem', color: 'rgba(226,232,240,0.8)' }}>まもなく発表されます</div>
       ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {groupByTeam(season, assignments, a => ({ id: a.playerId, name: a.playerName })).map(group => (
+        <div key={group.label ?? 'all'}>
+        <TeamHeading team={group.team} label={group.label} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-          {assignments.map(a => {
+          {group.items.map(a => {
             const mine = a.playerName === myName;
             return (
               <div key={a.playerId}>
@@ -45,6 +50,9 @@ export default function SessionRestrictionCard({ draw, myName, onOpenTab }: { dr
               </div>
             );
           })}
+        </div>
+        </div>
+        ))}
         </div>
       )}
     </div>

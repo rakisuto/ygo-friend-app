@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { findRouletteTournament } from '@/lib/tournament/registry';
 import { landingAngle, segmentColors, WHEEL_MIN_ITEMS } from '@/lib/wheel/logic';
+import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import type { PublicWheel, WheelSpin } from '@/lib/wheel/types';
 import { usePinGate } from '@/app/tournament/admin/_components/admin-ui';
 import WheelSvg from '../_components/WheelSvg';
@@ -232,11 +233,11 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
 
   // 選ばれた項目(リセットするまで)をメンバーごとに
   const picksByPlayer = useMemo(() => {
-    const map = new Map<string, { name: string; titles: string[] }>();
+    const map = new Map<string, { id: string; name: string; titles: string[] }>();
     for (const p of data?.picks ?? []) {
       // 回転中の結果は、止まるまで出さない
       if (spinning && p.spinId === data?.current?.id) continue;
-      const g = map.get(p.playerId) ?? { name: p.playerName, titles: [] };
+      const g = map.get(p.playerId) ?? { id: p.playerId, name: p.playerName, titles: [] };
       g.titles.push(p.title);
       map.set(p.playerId, g);
     }
@@ -354,7 +355,10 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               <label htmlFor="w-player" style={labelStyle}>メンバー</label>
               <select id="w-player" value={sel?.playerId ?? ''} disabled={busy || spinning} onChange={e => select({ playerId: e.target.value })} style={selectStyle}>
                 <option value="">選んでください</option>
-                {data.players.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {groupByTeam(data, data.players, p => p).map(g => {
+                  const options = g.items.map(p => <option key={p.id} value={p.id}>{p.name}</option>);
+                  return g.label ? <optgroup key={g.label} label={g.label}>{options}</optgroup> : options;
+                })}
               </select>
             </div>
             <div>
@@ -415,8 +419,11 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         {picksByPlayer.length === 0 ? (
           <p style={{ fontSize: '0.875rem', color: '#94a3b8' }}>まだ結果はありません。</p>
         ) : (
+          groupByTeam(data ?? undefined, picksByPlayer, g => g).map(group => (
+          <div key={group.label ?? 'all'} style={{ marginBottom: group.label ? '14px' : 0 }}>
+          {group.label && <div style={{ fontSize: '0.8125rem', fontWeight: 800, marginBottom: '6px', color: group.team ? TEAM_COLORS[group.team].solid : '#64748b' }}>{group.label}</div>}
           <ul style={{ padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {picksByPlayer.map(g => (
+            {group.items.map(g => (
               <li key={g.name} style={{ listStyle: 'none', display: 'flex', gap: '10px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 700, color: '#1e293b', minWidth: '5em' }}>{g.name}</span>
                 <span style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', flex: 1 }}>
@@ -427,6 +434,8 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               </li>
             ))}
           </ul>
+          </div>
+          ))
         )}
       </div>
     </main>

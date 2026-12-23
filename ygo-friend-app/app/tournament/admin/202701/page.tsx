@@ -3,8 +3,10 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { generateCoinTossSeason } from '@/lib/tournament/generator';
-import type { Match, Season, DeckImageMap, DeckImageLibrary, DeckImageLayer } from '../../types';
+import type { Match, Season, SeasonMode, TeamKey, DeckImageMap, DeckImageLibrary, DeckImageLayer } from '../../types';
 import SessionTabs from '../../components/SessionTabs';
+import TeamSettingsCard from '../_components/TeamSettingsCard';
+import { isTeamBattle, TEAM_KEYS, teamLabel } from '@/lib/tournament/team';
 
 type Mode = 'view' | 'generate';
 
@@ -129,6 +131,10 @@ export default function AdminPage() {
 
   const [season, setSeason] = useState<Season | null | undefined>(undefined);
   const [mode, setMode] = useState<Mode>('view');
+
+  // チーム分けで対戦カードが組み直されたら、試合表を作り直す(古い対戦カードの入力欄を残さない)
+  const [matchesVersion, setMatchesVersion] = useState(0);
+  const [genMode, setGenMode] = useState<SeasonMode>('individual');
 
   const [seasonName, setSeasonName] = useState('次回大会(仮)');
   const [playerNames, setPlayerNames] = useState(['プレイヤー1', 'プレイヤー2', 'プレイヤー3', 'プレイヤー4']);
@@ -256,7 +262,12 @@ export default function AdminPage() {
     setGenerating(true);
     try {
       // 先攻/後攻は当日のコイントスで決めるため、全試合「先攻未定」で生成する
-      const newSeason = generateCoinTossSeason(playerNames.map(n => n.trim()), dates, seasonName.trim());
+      // チーム戦のチーム分けは生成後に行う(それまでは総当たり。決まった時点で対戦カードを組み直す)
+      const newSeason: Season = {
+        ...generateCoinTossSeason(playerNames.map(n => n.trim()), dates, seasonName.trim()),
+        mode: genMode,
+        teamNames: season?.teamNames,
+      };
       const res = await adminFetch('/api/tournament/202701', { method: 'POST', body: JSON.stringify(newSeason) });
       if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) {
@@ -277,8 +288,21 @@ export default function AdminPage() {
     const res = await adminFetch(`/api/tournament/202701/session/${sessionId}`, { method: 'PATCH', body: JSON.stringify({ matches }) });
     // 失敗は呼び出し元(試合表)に伝える。確定やアナウンスが「保存できていないのに成功」にならないようにする
     if (res.status === 401) { handleUnauthorized(); throw new Error('PINが正しくありません'); }
-    if (!res.ok) throw new Error('保存に失敗しました');
+    if (!res.ok) {
+      const { error } = await res.json().catch(() => ({}));
+      if (res.status === 409 && error) window.alert(error);
+      throw new Error('保存に失敗しました');
+    }
     setSeason(prev => prev ? { ...prev, sessions: prev.sessions.map(s => s.id === sessionId ? { ...s, matches } : s) } : prev);
+  };
+
+  const handleTeamSave = async (body: { mode: SeasonMode; teamNames: Record<TeamKey, string>; teams?: Record<string, TeamKey> }) => {
+    const res = await adminFetch('/api/teams/202701', { method: 'PUT', body: JSON.stringify(body) });
+    if (res.status === 401) { handleUnauthorized(); throw new Error('PINが正しくありません'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error ?? `保存に失敗しました (HTTP ${res.status})`);
+    setSeason(data as Season);
+    setMatchesVersion(v => v + 1);
   };
 
   const handleDateChange = async (sessionId: string, date: string) => {
@@ -458,6 +482,21 @@ export default function AdminPage() {
           </div>
         </Card>
 
+        <Card style={{ marginBottom: '16px' }}>
+          <span style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '12px' }}>
+            個人戦 / チーム戦
+          </span>
+          <div style={{ display: 'flex', gap: '20px' }}>
+            {([['individual', '個人戦'], ['team', 'チーム戦']] as const).map(([key, label]) => (
+              <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.9375rem', color: '#1e293b', cursor: 'pointer' }}>
+                <input type="radio" name="gen-mode" checked={genMode === key} onChange={() => setGenMode(key)} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p style={{ color: '#94a3b8', fontSize: '0.75rem', marginTop: '10px' }}>あとから変更できます。チーム戦のチーム分けは、生成したあとに行います。</p>
+        </Card>
+
         <Card style={{ marginBottom: '24px' }}>
           <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             開催日（{dates.length}日程）
@@ -568,7 +607,9 @@ export default function AdminPage() {
                 {season.name}
               </h1>
               <p style={{ color: '#64748b', fontSize: '0.875rem', marginTop: '4px' }}>
-                参加プレイヤー: {season.players.map(p => p.name).join('・')}
+                {isTeamBattle(season)
+                  ? TEAM_KEYS.map(k => `${teamLabel(season, k)}: ${season.players.filter(p => p.team === k).map(p => p.name).join('・')}`).join(' / ')
+                  : `参加プレイヤー: ${season.players.map(p => p.name).join('・')}`}
               </p>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
@@ -585,7 +626,7 @@ export default function AdminPage() {
               <HoverButton onClick={handleInfoEdit} variant="ghost">
                 ✏️ 編集
               </HoverButton>
-              <HoverButton onClick={() => setMode('generate')} variant="outline-danger">
+              <HoverButton onClick={() => { setGenMode(season.mode ?? 'individual'); setMode('generate'); }} variant="outline-danger">
                 🔄 再生成
               </HoverButton>
               <HoverButton onClick={() => setShowDeleteConfirm(true)} variant="danger">
@@ -653,9 +694,12 @@ export default function AdminPage() {
         </div>
       </Card>
 
+      <TeamSettingsCard tournamentId="202701" season={season} onSave={handleTeamSave} />
+
       {/* Session tabs card */}
       <Card>
         <SessionTabs
+          key={matchesVersion}
           season={season}
           isAdmin
           firstSelectable
@@ -686,7 +730,7 @@ export default function AdminPage() {
           </HoverButton>
         </div>
         <p style={{ color: '#94a3b8', fontSize: '0.75rem', marginTop: '10px' }}>
-          既存の回の試合結果はそのままで、総当たり6試合(先攻未定)の回が末尾に追加されます。
+          既存の回の試合結果はそのままで、{isTeamBattle(season) ? 'チーム対抗の試合' : '総当たりの試合'}(先攻未定)の回が末尾に追加されます。
         </p>
       </Card>
 

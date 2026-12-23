@@ -72,37 +72,69 @@ export function generateSeason(
   };
 }
 
-// 総当たりのカードだけを組む。先攻/後攻は当日のコイントスで決めるため生成時には割り当てず、
-// 全試合を「先攻未定」(firstUndecided)にする。先攻は管理画面で試合ごとに選ぶ。
-// (firstPlayerId/secondPlayerId は未定の間は便宜上の並びで、画面上は先攻・後攻として扱わない)
-function makeCoinTossMatches(players: Player[]): Match[] {
-  const matches: Match[] = [];
+/** 対戦する2人の組。チーム戦(チーム分け済み)なら相手チームの人とだけ、それ以外は総当たり */
+function matchPairs(players: Player[], teamBattle: boolean): [Player, Player][] {
+  const pairs: [Player, Player][] = [];
   for (let i = 0; i < players.length; i++) {
     for (let j = i + 1; j < players.length; j++) {
-      matches.push({
-        matchNumber: 0,
-        firstPlayerId: players[i].id,
-        firstPlayerDeck: null,
-        secondPlayerId: players[j].id,
-        secondPlayerDeck: null,
-        winnerId: null,
-        firstUndecided: true,
-        confirmed: false,
-      });
+      if (teamBattle && players[i].team === players[j].team) continue;
+      pairs.push([players[i], players[j]]);
     }
   }
-  return shuffle(matches).map((m, i) => ({ ...m, matchNumber: i + 1 }));
+  return pairs;
 }
 
-// コイントス方式の1回分(総当たり・先攻未定)を作る。round は 1 始まりの回数。
+// 先攻/後攻は当日のコイントスで決めるため生成時には割り当てず、「先攻未定」(firstUndecided)にする。
+// 先攻は管理画面で試合ごとに選ぶ。
+// (firstPlayerId/secondPlayerId は未定の間は便宜上の並びで、画面上は先攻・後攻として扱わない)
+function coinTossMatch([a, b]: [Player, Player]): Match {
+  return {
+    matchNumber: 0,
+    firstPlayerId: a.id,
+    firstPlayerDeck: null,
+    secondPlayerId: b.id,
+    secondPlayerDeck: null,
+    winnerId: null,
+    firstUndecided: true,
+    confirmed: false,
+  };
+}
+
+const renumber = (matches: Match[]) => matches.map((m, i) => ({ ...m, matchNumber: i + 1 }));
+
+// コイントス方式の1回分(先攻未定)を作る。round は 1 始まりの回数。
 // 既存シーズンに回を後から追加するときにも使う。
-export function generateCoinTossSession(players: Player[], round: number, date: string): Session {
+export function generateCoinTossSession(players: Player[], round: number, date: string, teamBattle = false): Session {
   return {
     id: `session-${round}`,
     date,
     label: `第${round}回`,
-    matches: makeCoinTossMatches(players),
+    matches: renumber(shuffle(matchPairs(players, teamBattle).map(coinTossMatch))),
   };
+}
+
+/** 対戦する2人の組を表すキー(先攻・後攻の並びによらない) */
+export const pairKey = (m: Pick<Match, 'firstPlayerId' | 'secondPlayerId'>) => [m.firstPlayerId, m.secondPlayerId].sort().join('|');
+
+/** 何か入力されている試合か(先攻の決定・デッキ・勝者のどれか) */
+const hasInput = (m: Match) => !m.firstUndecided || Boolean(m.firstPlayerDeck || m.secondPlayerDeck || m.winnerId || m.confirmed);
+
+/**
+ * 個人戦/チーム戦の切り替えやチーム分けに合わせて、1回分の対戦カードを組み直す。
+ * 入力のある試合は、組み合わせが合わなくなっても消さずに残す。
+ */
+export function rebuildSessionMatches(session: Session, players: Player[], teamBattle: boolean): Session {
+  const fresh = matchPairs(players, teamBattle).map(coinTossMatch);
+  const wanted = new Set(fresh.map(pairKey));
+  const kept = session.matches.filter(m => wanted.has(pairKey(m)) || hasInput(m));
+  const existing = new Set(kept.map(pairKey));
+  const missing = fresh.filter(m => !existing.has(pairKey(m)));
+  if (kept.length === session.matches.length && missing.length === 0) return session;
+
+  const matches = kept.some(hasInput)
+    ? [...kept.sort((a, b) => a.matchNumber - b.matchNumber), ...shuffle(missing)]
+    : shuffle(fresh);
+  return { ...session, matches: renumber(matches) };
 }
 
 export function generateCoinTossSeason(

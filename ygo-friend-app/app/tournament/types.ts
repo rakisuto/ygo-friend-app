@@ -2,6 +2,9 @@
 
 export type TeamKey = 'A' | 'B';
 
+/** individual = 個人戦 / team = チーム戦 */
+export type SeasonMode = 'individual' | 'team';
+
 export interface Player {
   id: string;
   name: string;
@@ -44,6 +47,8 @@ export interface Season {
   sessions: Session[];
   createdAt: string;
   teamNames?: { A: string; B: string };
+  /** 個人戦かチーム戦か(次回大会〜)。未指定は個人戦 */
+  mode?: SeasonMode;
 }
 
 /** 1枚分の画像レイヤー。位置・拡大率で簡易クロップする。 */

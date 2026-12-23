@@ -3,6 +3,10 @@ import { revalidatePath } from 'next/cache';
 import { kv } from '@/lib/kv';
 import { requireAdmin } from '@/lib/auth';
 import { generateCoinTossSession } from '@/lib/tournament/generator';
+import { isTeamBattle } from '@/lib/tournament/team';
+import { withLock } from '@/lib/roulette/store';
+import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
+import { SEASON_LOCK } from '@/lib/team/server';
 import type { Season } from '@/app/tournament/types';
 
 const KEY = 'tournament:season:202701';
@@ -19,22 +23,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: '日付が正しくありません' }, { status: 400 });
     }
 
-    const season = await kv.get<Season>(KEY);
-    if (!season) return NextResponse.json({ error: 'Season not found' }, { status: 404 });
+    const session = await withLock(SEASON_LOCK('202701'), async () => {
+      const season = await kv.get<Season>(KEY);
+      if (!season) throw new RouletteError('Season not found', 404);
 
-    // 回数は既存の session-N の最大値 + 1(id の重複を避ける)
-    const maxRound = season.sessions.reduce((max, s) => {
-      const n = Number(s.id.replace('session-', ''));
-      return Number.isFinite(n) ? Math.max(max, n) : max;
-    }, season.sessions.length);
-    const session = generateCoinTossSession(season.players, maxRound + 1, date);
-
-    const updated: Season = { ...season, sessions: [...season.sessions, session] };
-    await kv.set(KEY, updated);
+      // 回数は既存の session-N の最大値 + 1(id の重複を避ける)
+      const maxRound = season.sessions.reduce((max, s) => {
+        const n = Number(s.id.replace('session-', ''));
+        return Number.isFinite(n) ? Math.max(max, n) : max;
+      }, season.sessions.length);
+      const added = generateCoinTossSession(season.players, maxRound + 1, date, isTeamBattle(season));
+      await kv.set(KEY, { ...season, sessions: [...season.sessions, added] });
+      return added;
+    });
     revalidatePath('/tournamentlist/archive/202701');
     return NextResponse.json(session);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return rouletteErrorResponse(e);
   }
 }

@@ -2,6 +2,7 @@ import { kv } from '@/lib/kv';
 import type { Season, DeckImageMap, DeckImageLibrary } from '@/app/tournament/types';
 import { getRoulette, toPublicRoulette } from '@/lib/roulette/store';
 import type { PublicRoulette } from '@/lib/roulette/types';
+import { isTeamBattle, TEAM_KEYS, teamLabel } from '@/lib/tournament/team';
 import ArchiveTabs, { type Tab } from './ArchiveTabs';
 
 export const revalidate = 0;
@@ -59,7 +60,9 @@ export default async function Archive202701Page({ searchParams }: PageProps) {
         </h1>
         {season && (
           <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.875rem', marginTop: '0.25rem', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>
-            参加プレイヤー: {season.players.map(p => p.name).join('・')}
+            {isTeamBattle(season)
+              ? TEAM_KEYS.map(k => `${teamLabel(season, k)}: ${season.players.filter(p => p.team === k).map(p => p.name).join('・')}`).join(' / ')
+              : `参加プレイヤー: ${season.players.map(p => p.name).join('・')}`}
           </p>
         )}
       </div>
