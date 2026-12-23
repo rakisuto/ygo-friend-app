@@ -63,6 +63,23 @@ export default function AdminIndexPage() {
             管理へ ▶
           </Link>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '18px 20px', background: '#fff', borderTop: '1px solid #e2e8f0' }}>
+          <div>
+            <div style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b' }}>🎡 ルーレットのリスト</div>
+            <div style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '2px' }}>ルーレットに出す項目のリストを作成・編集します</div>
+          </div>
+          <Link
+            href="/tournament/admin/wheel-lists"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0,
+              background: '#2563eb', color: '#fff', fontWeight: 600,
+              fontSize: '0.875rem', padding: '8px 18px', borderRadius: '8px',
+              textDecoration: 'none',
+            }}
+          >
+            編集へ ▶
+          </Link>
+        </div>
       </div>
     </main>
   );

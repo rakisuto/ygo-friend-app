@@ -130,7 +130,8 @@ export default function RouletteAdminPage() {
     const s = sessions.find(x => x.id === id);
     return s ? `${s.label}(${formatDate(s.date)})` : '回に紐付けない';
   };
-  const latest = roulette.draws[roulette.draws.length - 1];
+  // ルーレット(円盤)の結果は「最新の抽選」に数えない
+  const latest = roulette.draws.filter(d => d.source !== 'wheel').at(-1);
   const live = latest?.status === 'live';
   const needForNoCross = settings.targetPlayerIds.length * settings.rulesPerPlayer;
   const savedJson = JSON.stringify(roulette.settings);
@@ -319,6 +320,7 @@ export default function RouletteAdminPage() {
             {/* ── 抽選の履歴 ── */}
             {[...roulette.draws].reverse().map(draw => {
               const isLatest = draw.id === latest?.id;
+              const isWheel = draw.source === 'wheel';
               return (
                 <Card key={draw.id} style={{ border: draw.status === 'live' ? '2px solid #f87171' : undefined }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
@@ -327,7 +329,9 @@ export default function RouletteAdminPage() {
                       <div style={{ fontSize: '0.75rem', color: '#64748b', lineHeight: 1.6 }}>
                         適用: {sessionText(draw.sessionId)}・抽選 {formatDateTime(draw.createdAt)}
                         <br />
-                        設定: {draw.settingsSnapshot.rulesPerPlayer}個ずつ・{draw.settingsSnapshot.allowCrossPlayerDuplicate ? '被りあり' : '被りなし'}・{EXCLUDE_PREVIOUS_LABELS[draw.settingsSnapshot.excludePrevious]}
+                        {isWheel
+                          ? '🎡 ルーレットで1人ずつ決めた結果です(回すたびに追加されます)'
+                          : <>設定: {draw.settingsSnapshot.rulesPerPlayer}個ずつ・{draw.settingsSnapshot.allowCrossPlayerDuplicate ? '被りあり' : '被りなし'}・{EXCLUDE_PREVIOUS_LABELS[draw.settingsSnapshot.excludePrevious]}</>}
                       </div>
                     </div>
                     <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '3px 10px', borderRadius: '999px', ...(draw.status === 'live' ? { background: '#fef2f2', color: '#b91c1c' } : { background: '#f0fdf4', color: '#15803d' }) }}>
@@ -416,9 +420,9 @@ export default function RouletteAdminPage() {
                       {sessions.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
                       <option value="">回に紐付けない</option>
                     </select>
-                    {isLatest && (
+                    {(isLatest || isWheel) && (
                       <>
-                        <Button
+                        {!isWheel && <Button
                           variant="outline"
                           disabled={busy}
                           style={{ color: '#b45309' }}
@@ -428,7 +432,7 @@ export default function RouletteAdminPage() {
                           }}
                         >
                           🔄 全員を再抽選
-                        </Button>
+                        </Button>}
                         <Button
                           variant="outline"
                           disabled={busy}
@@ -443,7 +447,7 @@ export default function RouletteAdminPage() {
                       </>
                     )}
                   </div>
-                  {!isLatest && <p style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '8px' }}>再抽選・削除ができるのは最新の抽選だけです(「前回分を除外」の前提が崩れないようにするため)。</p>}
+                  {!isLatest && !isWheel && <p style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '8px' }}>再抽選・削除ができるのは最新の抽選だけです(「前回分を除外」の前提が崩れないようにするため)。</p>}
                 </Card>
               );
             })}

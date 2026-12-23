@@ -32,7 +32,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       const invalid = validateSettings(settings, activeRules.map(r => r.id), season.players.map(p => p.id));
       if (invalid) throw new RouletteError(`抽選設定を見直してください: ${invalid}`);
 
-      const previous = roulette.draws[roulette.draws.length - 1];
+      // ルーレット(円盤)の結果は「前回の抽選」として扱わない
+      const previous = roulette.draws.filter(d => d.source !== 'wheel').at(-1);
       if (previous && previous.status === 'live') {
         throw new RouletteError('前の抽選の発表が終わっていません。先に全員を発表してください');
       }

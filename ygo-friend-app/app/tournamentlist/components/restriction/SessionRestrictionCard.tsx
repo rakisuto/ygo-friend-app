@@ -16,7 +16,7 @@ export default function SessionRestrictionCard({ draw, myName, onOpenTab }: { dr
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
         <div style={{ fontSize: '0.875rem', fontWeight: 800, color: '#fde68a' }}>
-          ⛓️ この回の縛りルール{live && <span style={{ marginLeft: '8px', fontSize: '0.7rem', color: '#fca5a5' }}>🔴 発表中 {draw.assignments.length}/{draw.totalCount}人</span>}
+          {draw.source === 'wheel' ? '🎡 この回の縛りルール(ルーレット)' : '⛓️ この回の縛りルール'}{live && <span style={{ marginLeft: '8px', fontSize: '0.7rem', color: '#fca5a5' }}>🔴 発表中 {draw.assignments.length}/{draw.totalCount}人</span>}
         </div>
         {onOpenTab && (
           <button
