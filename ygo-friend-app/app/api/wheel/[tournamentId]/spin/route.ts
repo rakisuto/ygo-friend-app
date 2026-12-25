@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomInt } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { getRoulette, getRules, getSeason, withLock } from '@/lib/roulette/store';
-import { followUpOfTitle, followUpTasks, sameTask } from '@/lib/roulette/followup';
+import { ruleOfItem, followUpTasks, sameTask } from '@/lib/roulette/followup';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import { getWheel, getWheelLists, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
 import { applySpin, spinFinished, toPublicWheel } from '@/lib/wheel/server';
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         turns: 5 + randomInt(3),
         ...(task
           ? { followUpFor: { drawId: task.drawId, playerId: task.playerId, ruleId: task.ruleId, ruleName: task.ruleName } }
-          : { resultFollowUp: followUpOfTitle(rules, result.title) }),
+          : { resultFollowUp: ruleOfItem(rules, result)?.followUp }),
         applied: false,
       };
       return saveWheel({

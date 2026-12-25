@@ -9,6 +9,7 @@ import { sameTask } from '@/lib/roulette/followup';
 import type { FollowUpTask } from '@/lib/roulette/types';
 import type { PublicWheel, WheelList } from '@/lib/wheel/types';
 import { adminFetch, Button, Card, inputStyle, Message } from '@/app/tournament/admin/_components/admin-ui';
+import LinkText from '@/app/components/LinkText';
 import WheelSvg from '../../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../../_components/useWheel';
 
@@ -101,7 +102,7 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
               {result && (
                 <div style={{ marginTop: '12px', padding: '12px', borderRadius: '10px', background: '#fef9c3', border: '2px solid #facc15', textAlign: 'center' }}>
                   <div style={{ fontSize: '1.375rem', fontWeight: 800, color: '#854d0e', overflowWrap: 'anywhere' }}>🎯 {result.title}</div>
-                  {result.description && <p style={{ fontSize: '0.875rem', color: '#334155', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, marginTop: '6px', textAlign: 'left' }}>{result.description}</p>}
+                  {result.description && <p style={{ fontSize: '0.875rem', color: '#334155', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, marginTop: '6px', textAlign: 'left' }}><LinkText text={result.description} /></p>}
                   <p style={{ fontSize: '0.75rem', color: '#15803d', marginTop: '6px' }}>✓ {task.playerName}さんのこの縛りに反映しました</p>
                 </div>
               )}

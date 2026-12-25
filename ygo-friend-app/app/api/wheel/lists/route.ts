@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { withLock } from '@/lib/roulette/store';
+import { ensureSeeded } from '@/lib/roulette/seed';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import { getWheelLists, saveWheelLists, WHEEL_LISTS_LOCK } from '@/lib/wheel/store';
 import { validateList, WHEEL_MAX_LISTS } from '@/lib/wheel/logic';
@@ -9,6 +10,7 @@ import type { WheelList } from '@/lib/wheel/types';
 // リスト一覧(公開)
 export async function GET() {
   try {
+    await ensureSeeded();
     return NextResponse.json(await getWheelLists(), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return rouletteErrorResponse(e);

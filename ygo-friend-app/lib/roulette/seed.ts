@@ -1,5 +1,8 @@
 import { kv } from '@/lib/kv';
 import { getLegacyProposals, getMembers, getRules, saveMembers, saveRules, withLock, MEMBERS_LOCK, RULES_LOCK } from './store';
+import { getWheelLists, saveWheelLists, WHEEL_LISTS_LOCK } from '@/lib/wheel/store';
+import { autoColors, WHEEL_MAX_LISTS } from '@/lib/wheel/logic';
+import { PRESET_LISTS } from '@/lib/wheel/presets';
 import type { Member, RestrictionRule } from './types';
 
 /**
@@ -8,10 +11,12 @@ import type { Member, RestrictionRule } from './types';
  * v1: メンバー(イース・ひろあき・たむさん・わさび)を登録し、それまでのルールをわさびの登録にする
  * v2: 「提出 → 承認」方式をやめたための移行。
  *     承認待ち・却下の提出をそのままルールにし、すべてのルールに登録したメンバーの ID を付ける
+ * v3: 続けて回すルーレットのリスト(種族・レベルなど)を登録し、対応する縛りルールに紐付ける
  */
 const SEED_LOCK = 'restriction:seed';
 const V1_FLAG = 'restriction:seed:v1';
 const V2_FLAG = 'restriction:seed:v2';
+const V3_FLAG = 'restriction:seed:v3';
 const INITIAL_MEMBERS = ['イース', 'ひろあき', 'たむさん', 'わさび'];
 const OWNER_OF_EXISTING_RULES = 'わさび';
 
@@ -72,9 +77,35 @@ async function seedV2(now: string) {
   });
 }
 
+async function seedV3(now: string) {
+  await withLock(WHEEL_LISTS_LOCK, async () => {
+    const lists = await getWheelLists();
+    const added = PRESET_LISTS
+      .filter(p => !lists.some(l => l.id === p.id))
+      .slice(0, Math.max(0, WHEEL_MAX_LISTS - lists.length))
+      .map(p => ({
+        id: p.id,
+        name: p.name,
+        items: autoColors(p.items.map((item, i) => ({ id: `${p.id}-${i + 1}`, ...item }))),
+        createdAt: now,
+        updatedAt: now,
+      }));
+    if (added.length) await saveWheelLists([...lists, ...added]);
+  });
+  await withLock(RULES_LOCK, async () => {
+    const rules = await getRules();
+    // すでに「続けて抽選」を設定してあるルールは変えない
+    const next = rules.map(r => {
+      const preset = !r.archived && !r.followUp && PRESET_LISTS.find(p => p.ruleName === r.name);
+      return preset ? { ...r, followUp: { listId: preset.id }, updatedAt: now } : r;
+    });
+    if (next.some((r, i) => r !== rules[i])) await saveRules(next);
+  });
+}
+
 export async function ensureSeeded(): Promise<void> {
   if (done) return;
-  if (await kv.get(V2_FLAG)) {
+  if (await kv.get(V3_FLAG)) {
     done = true;
     return;
   }
@@ -87,6 +118,10 @@ export async function ensureSeeded(): Promise<void> {
     if (!(await kv.get(V2_FLAG))) {
       await seedV2(now);
       await kv.set(V2_FLAG, now);
+    }
+    if (!(await kv.get(V3_FLAG))) {
+      await seedV3(now);
+      await kv.set(V3_FLAG, now);
     }
   });
   done = true;

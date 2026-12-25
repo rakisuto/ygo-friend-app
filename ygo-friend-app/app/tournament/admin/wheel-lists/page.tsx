@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { v4 as uuidv4 } from 'uuid';
 import type { RestrictionRule } from '@/lib/roulette/types';
-import { followUpOfTitle } from '@/lib/roulette/followup';
+import { ruleOfItem } from '@/lib/roulette/followup';
 import type { WheelItem, WheelList } from '@/lib/wheel/types';
 import {
   autoColors, boardItems, readableTextColor, WHEEL_ITEM_DESCRIPTION_MAX, WHEEL_ITEM_TITLE_MAX, WHEEL_LIST_NAME_MAX, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS,
@@ -36,6 +36,32 @@ function ColorPicker({ label, value, onChange }: { label: string; value?: string
   );
 }
 
+/** この項目に当たる縛りルールの選択。名前が違っていても選んで紐付けられる */
+function ItemRuleField({ item, rules, lists, onChange }: { item: WheelItem; rules: RestrictionRule[]; lists: WheelList[]; onChange: (ruleId: string | undefined) => void }) {
+  const rule = ruleOfItem(rules, item);
+  const sameName = ruleOfItem(rules, { title: item.title });
+  const list = lists.find(l => l.id === rule?.followUp?.listId);
+  return (
+    <div style={{ marginTop: '6px', fontSize: '0.75rem', color: '#64748b' }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span style={{ flexShrink: 0 }}>⛓️ 縛りルール</span>
+        <select
+          value={item.ruleId ?? ''}
+          onChange={e => onChange(e.target.value || undefined)}
+          style={{ flex: 1, minWidth: 0, minHeight: '32px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8125rem', fontFamily: 'inherit', background: '#fff', color: item.ruleId || sameName ? '#1e293b' : '#94a3b8' }}
+        >
+          <option value="">{sameName ? `自動: ${sameName.name}(同じ名前)` : '紐付けなし'}</option>
+          {item.ruleId && !rule && <option value={item.ruleId}>(削除されたルール)</option>}
+          {rules.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+      </label>
+      {rule?.followUp && (
+        <p style={{ fontWeight: 700, color: '#b45309', marginTop: '4px' }}>🎯 止まったら続けて抽選します({list ? `「${list.name}」のリスト` : 'リストは回すときに選ぶ'})</p>
+      )}
+    </div>
+  );
+}
+
 export default function WheelListsPage() {
   const [lists, setLists] = useState<WheelList[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
@@ -57,7 +83,16 @@ export default function WheelListsPage() {
   }, []);
 
   useEffect(() => {
-    load().catch(() => setError('リストを読み込めませんでした'));
+    load()
+      .then(all => {
+        // 縛りルール管理から来たときは、そのリストを開いておく
+        const target = all.find(l => l.id === new URLSearchParams(window.location.search).get('list'));
+        if (!target) return;
+        setSelectedId(target.id);
+        setName(target.name);
+        setItems(target.items);
+      })
+      .catch(() => setError('リストを読み込めませんでした'));
     fetch('/api/roulette/rules', { cache: 'no-store' }).then(r => r.json()).then(r => setRules(Array.isArray(r) ? r : [])).catch(() => {});
   }, [load]);
 
@@ -121,6 +156,25 @@ export default function WheelListsPage() {
     change(name, items.map(i => (i.id === id ? { ...i, ...patch } : i)));
 
   const current = lists?.find(l => l.id === selectedId);
+  const activeRules = rules.filter(r => !r.archived);
+  const linkedRules = activeRules.filter(r => current && r.followUp?.listId === current.id);
+
+  /** このリストを「続けて回すルーレット」として縛りルールに紐付ける・外す */
+  const linkRule = async (rule: RestrictionRule, on: boolean) => {
+    const before = lists?.find(l => l.id === rule.followUp?.listId);
+    if (on && before && !confirm(`「${rule.name}」は「${before.name}」に紐付いています。このリストに変えますか？`)) return;
+    setError('');
+    try {
+      const saved = await adminFetch<RestrictionRule>('/api/roulette/rules', {
+        method: 'PUT',
+        body: JSON.stringify({ id: rule.id, followUp: on ? { listId: selectedId } : null }),
+      });
+      setRules(prev => prev.map(r => (r.id === saved.id ? saved : r)));
+      setNotice(on ? `「${rule.name}」が選ばれたら、続けてこのリストを回します` : `「${rule.name}」との紐付けを外しました`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
   const previewItems = boardItems(items);
   const wheelPath = `/wheel/${ROULETTE_TOURNAMENTS[0]?.id ?? ''}`;
 
@@ -153,7 +207,7 @@ export default function WheelListsPage() {
                 const rules = ((await (await fetch('/api/roulette/rules', { cache: 'no-store' })).json()) as RestrictionRule[]).filter(r => !r.archived);
                 if (rules.length === 0) { setError('縛りルールがありません'); return; }
                 if (!confirm(`今の縛りルール${rules.length}個から、新しいリストを作りますか？`)) return;
-                create('縛りルール', rules.slice(0, WHEEL_MAX_ITEMS).map(r => ({ title: r.name, description: r.description })));
+                create('縛りルール', rules.slice(0, WHEEL_MAX_ITEMS).map(r => ({ ruleId: r.id, title: r.name, description: r.description })));
               }}
             >
               ⛓️ 縛りルールから作成
@@ -192,6 +246,29 @@ export default function WheelListsPage() {
                 >
                   🗑️ 削除
                 </Button>
+              </div>
+              <div style={{ padding: '12px', borderRadius: '8px', background: '#fff7ed', border: '1px solid #fed7aa', marginBottom: '14px' }}>
+                <label htmlFor="link-rule" style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#9a3412' }}>🎯 紐付ける縛りルール</label>
+                <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '2px 0 8px', lineHeight: 1.6 }}>ここで選んだ縛りが出たら、続けてこのリストを回します。</p>
+                {linkedRules.length > 0 && (
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                    {linkedRules.map(r => (
+                      <span key={r.id} style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 4px 2px 12px', borderRadius: '999px', background: '#fff', border: '1px solid #fdba74', fontSize: '0.875rem', fontWeight: 700, overflowWrap: 'anywhere' }}>
+                        {r.name}
+                        <button type="button" aria-label={`${r.name}との紐付けを外す`} onClick={() => linkRule(r, false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', minWidth: '32px', minHeight: '32px' }}>✕</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <select
+                  id="link-rule"
+                  value=""
+                  onChange={e => { const r = activeRules.find(x => x.id === e.target.value); if (r) linkRule(r, true); }}
+                  style={{ ...inputStyle, fontFamily: 'inherit' }}
+                >
+                  <option value="">＋ 縛りルールを選んで紐付ける</option>
+                  {activeRules.filter(r => !linkedRules.includes(r)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
                 <span style={{ fontSize: '0.8125rem', color: previewItems.length < WHEEL_MIN_ITEMS ? '#b45309' : '#64748b' }}>
@@ -245,9 +322,7 @@ export default function WheelListsPage() {
                       onBlur={flush}
                       style={{ ...inputStyle, marginTop: '6px', fontSize: '0.875rem', fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.6 }}
                     />
-                    {followUpOfTitle(rules, item.title) && (
-                      <p style={{ fontSize: '0.75rem', fontWeight: 700, color: '#b45309', marginTop: '4px' }}>🎯 同じ名前の縛りルールの設定により、止まったら続けて抽選します</p>
-                    )}
+                    <ItemRuleField item={item} rules={activeRules} lists={lists ?? []} onChange={ruleId => updateItem(item.id, { ruleId })} />
                     <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px' }}>
                       <ColorPicker label="文字色" value={item.textColor} onChange={v => updateItem(item.id, { textColor: v })} />
                       <ColorPicker

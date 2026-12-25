@@ -9,6 +9,7 @@ import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { followUpPath } from '@/lib/roulette/followup';
 import type { PublicWheel } from '@/lib/wheel/types';
 import { adminFetch, OperatorPanelButton, useOperatorPanel } from '@/app/tournament/admin/_components/admin-ui';
+import LinkText from '@/app/components/LinkText';
 import WheelSvg from '../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../_components/useWheel';
 
@@ -154,7 +155,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               </div>
               {shownItem.description && (
                 <p style={{ fontSize: '0.9375rem', color: '#334155', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, marginTop: '10px', textAlign: 'left' }}>
-                  {shownItem.description}
+                  <LinkText text={shownItem.description} />
                 </p>
               )}
               <p style={{ fontSize: '0.75rem', color: '#15803d', marginTop: '10px' }}>

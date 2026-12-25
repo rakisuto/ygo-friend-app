@@ -8,6 +8,8 @@ export interface WheelItem {
   id: string;
   title: string;
   description: string;
+  /** 紐付けた縛りルール。なければ、同じ名前の縛りルールに紐付いているものとして扱う */
+  ruleId?: string;
   /** 文字色(#rrggbb)。なければ既定の色 */
   textColor?: string;
   /** 背景色(#rrggbb)。なければ既定の色(白・グレーの交互) */
