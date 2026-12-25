@@ -90,7 +90,8 @@ const OPERATOR_KEY = 'ygo:operator';
 /** ルーレット・チーム分けの画面で、操作パネルを開いているか(端末ごとに覚える) */
 export function useOperatorPanel(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(localStorage.getItem(OPERATOR_KEY) === 'open'), []);
+  // 大会の管理画面から来たとき(?operate=1)は、最初から開いておく
+  useEffect(() => setOpen(localStorage.getItem(OPERATOR_KEY) === 'open' || new URLSearchParams(window.location.search).has('operate')), []);
   const update = (next: boolean) => {
     setOpen(next);
     if (next) localStorage.setItem(OPERATOR_KEY, 'open');

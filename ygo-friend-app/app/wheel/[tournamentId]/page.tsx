@@ -13,6 +13,8 @@ import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
 import PlayerOrder from '@/app/components/PlayerOrder';
 import { MAX_SPINS_PER_PLAYER } from '@/lib/wheel/turns';
 import LinkText from '@/app/components/LinkText';
+import { useConfirm } from '@/app/tournament/admin/_components/useConfirm';
+import DrawResults from '../_components/DrawResults';
 import WheelSvg from '../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../_components/useWheel';
 
@@ -41,6 +43,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
   const wheel = useWheel(params.tournamentId, panelOpen);
   const { base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding, busy, error, call } = wheel;
   const icons = usePlayerIcons();
+  const { ask, dialog } = useConfirm();
   const select = (patch: Record<string, unknown>) =>
     call(() => adminFetch<PublicWheel>(base, { method: 'PUT', body: JSON.stringify(patch) }));
 
@@ -73,7 +76,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
 
   // 止まった縛りに「続けて抽選」が付いていて、まだ終わっていなければ、その抽選
   const nextTask = !spinning && shownSpin && !shownSpin.followUpFor
-    ? data?.followUps.find(t => !t.result && t.fromWheel && t.sessionId === shownSpin.sessionId && t.playerName === shownSpin.playerName && t.ruleId === wheelRuleKey(shownSpin))
+    ? data?.followUps.find(t => !t.result && t.sessionId === shownSpin.sessionId && t.playerName === shownSpin.playerName && t.ruleId === wheelRuleKey(shownSpin))
     : undefined;
   const pendingCount = data?.followUps.filter(t => !t.result).length ?? 0;
 
@@ -116,6 +119,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
 
   return (
     <main className="page-main" style={{ maxWidth: '720px' }}>
+      {dialog}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
         <h1 style={{ fontSize: 'clamp(1.4rem, 5vw, 1.8rem)', fontWeight: 'bold', color: '#1e293b' }}>🎡 ルーレット</h1>
         <Link href={`${tournament.archivePath}?tab=restriction`} style={{ fontSize: '0.8125rem', color: '#2563eb' }}>
@@ -224,7 +228,10 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         <div style={{ ...card, marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>操作パネル</h2>
-            <Link href="/tournament/admin/wheel-lists" style={{ fontSize: '0.8125rem', color: '#2563eb' }}>📋 リストを編集 ▶</Link>
+            <span style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap', justifyContent: 'flex-end', fontSize: '0.8125rem' }}>
+              <Link href={`/tournament/admin/${tournament.id}`} style={{ color: '#2563eb' }}>⚙️ 大会の管理画面 ▶</Link>
+              <Link href="/tournament/admin/wheel-lists" style={{ color: '#2563eb' }}>📋 リストを編集 ▶</Link>
+            </span>
           </div>
           {pendingCount > 0 && (
             <Link href={followUpPath(params.tournamentId)} style={{ padding: '10px 12px', borderRadius: '8px', background: '#fff7ed', border: '1px solid #fdba74', color: '#9a3412', fontSize: '0.875rem', fontWeight: 700 }}>
@@ -333,8 +340,8 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
             <button
               type="button"
               disabled={busy || spinning}
-              onClick={() => {
-                if (!confirm('これまでの結果をリセットしますか？\n選ばれた項目に、また止まるようになります。\n(大会の縛りルールに追加した結果は消えません)')) return;
+              onClick={async () => {
+                if (!(await ask('これまでの結果をリセットしますか？\n選ばれた項目に、また止まるようになります。\n(大会の縛りルールに追加した結果は消えません)', { okLabel: 'リセット', danger: true }))) return;
                 call(() => adminFetch<PublicWheel>(`${base}/reset`, { method: 'POST' })).then(() => setShownSpin(null));
               }}
               style={{ background: 'none', border: '1px solid #fca5a5', borderRadius: '8px', padding: '6px 12px', color: '#dc2626', fontSize: '0.8125rem', fontFamily: 'inherit', cursor: 'pointer' }}
@@ -343,6 +350,11 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
             </button>
           )}
         </div>
+        {picksByPlayer.length > 0 && (
+          <p style={{ fontSize: '0.8125rem', color: '#64748b', margin: '-6px 0 10px' }}>
+            {data?.avoidCrossDuplicate ? 'ここにある項目は、リセットするまでもう出ません。' : 'ここにある項目は、リセットするまで同じ人にはもう出ません。'}
+          </p>
+        )}
         {picksByPlayer.length === 0 ? (
           <p style={{ fontSize: '0.875rem', color: '#94a3b8' }}>まだ結果はありません。</p>
         ) : (
@@ -365,6 +377,20 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           ))
         )}
       </div>
+
+      {panelOpen && data && (
+        <DrawResults
+          tournamentId={tournament.id}
+          wheel={data}
+          icons={icons}
+          disabled={busy || spinning}
+          reloadKey={`${data.version}:${holding}`}
+          ask={ask}
+          onChanged={cleared => {
+            call(() => adminFetch<PublicWheel>(base)).then(() => cleared && setShownSpin(null));
+          }}
+        />
+      )}
     </main>
   );
 }

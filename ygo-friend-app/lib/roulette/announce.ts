@@ -3,7 +3,7 @@ import type { Assignment, Draw } from './types';
 
 const DISCORD_LIMIT = 1900;
 
-/** 抽選結果を Discord に投稿する文面(全員発表済みの抽選だけ) */
+/** 抽選結果を Discord に投稿する文面 */
 export function buildDrawAnnouncement(draw: Draw, pageUrl?: string, season?: TeamSource): string {
   const lines: string[] = [`🎰 **${draw.label}** 抽選結果`, ''];
   for (const group of groupByTeam(season, draw.assignments, a => ({ id: a.playerId, name: a.playerName }))) {

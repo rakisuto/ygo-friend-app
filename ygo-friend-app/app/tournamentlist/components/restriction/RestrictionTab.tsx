@@ -50,7 +50,7 @@ export default function RestrictionTab({ roulette, season }: Props) {
           </select>
         </label>
         <div style={{ display: 'flex', gap: '4px', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', padding: '3px' }}>
-          {([['draw', '抽選ごと'], ['player', 'プレイヤーごと']] as const).map(([key, label]) => (
+          {([['draw', '回ごと'], ['player', 'プレイヤーごと']] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -70,7 +70,7 @@ export default function RestrictionTab({ roulette, season }: Props) {
       {draws.length === 0 && (
         <div style={{ ...glass, padding: '32px 16px', textAlign: 'center', color: 'rgba(203,213,225,0.85)', fontSize: '0.875rem' }}>
           まだ縛りルールの抽選は行われていません。<br />
-          抽選が始まると、このページに結果がリアルタイムで表示されます。
+          ルーレットで決まると、このページに自動で表示されます。
         </div>
       )}
 
@@ -80,7 +80,7 @@ export default function RestrictionTab({ roulette, season }: Props) {
           {older.length > 0 && (
             <div>
               <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'rgba(255,255,255,0.85)', margin: '8px 0', textShadow: '0 1px 3px rgba(0,0,0,0.6)' }}>
-                これまでの抽選
+                ほかの回
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {older.map(d => <DrawCard key={d.id} draw={d} season={season} myName={myName} sessionText={sessionText(d.sessionId)} />)}
@@ -110,7 +110,7 @@ export default function RestrictionTab({ roulette, season }: Props) {
                     <PlayerName name={p.name} size={32} />{mine && <span style={{ fontSize: '0.7rem', marginLeft: '6px', color: '#93c5fd' }}>(あなた)</span>}
                   </div>
                   {rows.length === 0 ? (
-                    <div style={{ fontSize: '0.8125rem', color: 'rgba(148,163,184,0.8)' }}>まだ発表された縛りはありません</div>
+                    <div style={{ fontSize: '0.8125rem', color: 'rgba(148,163,184,0.8)' }}>まだ決まった縛りはありません</div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                       {rows.map(({ draw, assignment }) => (

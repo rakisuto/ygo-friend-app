@@ -23,7 +23,7 @@ export function orderPlayers<T extends { id: string }>(players: T[], order: stri
 
 /** その回で、それぞれが何回終わったか(ルーレットの結果だけを数える) */
 export function turnProgress(draws: Draw[], sessionId: string | undefined, players: Player[], spinsPerPlayer: number): Record<string, TurnProgress> {
-  const draw = sessionId ? draws.find(d => d.source === 'wheel' && d.sessionId === sessionId) : undefined;
+  const draw = sessionId ? draws.find(d => d.sessionId === sessionId) : undefined;
   return Object.fromEntries(players.map(p => {
     const a = draw?.assignments.find(x => x.playerId === p.id) ?? draw?.assignments.find(x => x.playerName === p.name);
     const count = a?.ruleIds.length ?? 0;

@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { kv } from '@/lib/kv';
-import { emptyRoulette, getRoulette, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
+import { getRoulette, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
 import { resolveTournament, revalidateTournament, rouletteErrorResponse } from '@/lib/roulette/api';
 import { emptyWheel, getWheel, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
 import { deleteTeamDraw, SEASON_LOCK } from '@/lib/team/server';
 
 // 大会のデータ(縛りの抽選結果・ルーレットの記録・参加者・試合・チーム分け)をまとめて消す。
-// 縛りルール、ルーレットのリスト、メンバー一覧と、抽選・重複の設定は残す。
+// 縛りルール、ルーレットのリスト、メンバー一覧と、回数・重複・通知の設定は残す。
 // 途中で失敗しても、もう一度実行すれば続きから消せる。
 export async function POST() {
   try {
@@ -23,13 +23,7 @@ export async function POST() {
         version: wheel.version,
       });
       await withLock(ROULETTE_LOCK(t.id), async () => {
-        const roulette = await getRoulette(t.id);
-        await saveRoulette({
-          ...emptyRoulette(t.id),
-          notifyEach: roulette.notifyEach,
-          settings: { ...roulette.settings, targetPlayerIds: [] },
-          version: roulette.version,
-        });
+        await saveRoulette({ ...(await getRoulette(t.id)), draws: [] });
       });
     });
     await withLock(SEASON_LOCK(t.id), async () => {

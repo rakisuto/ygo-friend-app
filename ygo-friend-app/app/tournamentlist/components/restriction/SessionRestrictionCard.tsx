@@ -7,7 +7,6 @@ import { RuleChip, TeamHeading } from './shared';
 
 /** 「大会結果」タブで、その回に適用する縛りを試合表の上に出すカード */
 export default function SessionRestrictionCard({ draw, season, myName, onOpenTab }: { draw: PublicDraw; season?: TeamSource; myName: string; onOpenTab?: () => void }) {
-  const live = draw.status === 'live';
   const assignments = [...draw.assignments].sort((a, b) => Number(b.playerName === myName) - Number(a.playerName === myName));
   return (
     <div
@@ -18,7 +17,7 @@ export default function SessionRestrictionCard({ draw, season, myName, onOpenTab
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
         <div style={{ fontSize: '0.875rem', fontWeight: 800, color: '#fde68a' }}>
-          {draw.source === 'wheel' ? '🎡 この回の縛りルール(ルーレット)' : '⛓️ この回の縛りルール'}{live && <span style={{ marginLeft: '8px', fontSize: '0.7rem', color: '#fca5a5' }}>🔴 発表中 {draw.assignments.length}/{draw.totalCount}人</span>}
+          🎡 この回の縛りルール
         </div>
         {onOpenTab && (
           <button
@@ -30,9 +29,6 @@ export default function SessionRestrictionCard({ draw, season, myName, onOpenTab
           </button>
         )}
       </div>
-      {assignments.length === 0 ? (
-        <div style={{ fontSize: '0.8125rem', color: 'rgba(226,232,240,0.8)' }}>まもなく発表されます</div>
-      ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {groupByTeam(season, assignments, a => ({ id: a.playerId, name: a.playerName })).map(group => (
         <div key={group.label ?? 'all'}>
@@ -55,7 +51,6 @@ export default function SessionRestrictionCard({ draw, season, myName, onOpenTab
         </div>
         ))}
         </div>
-      )}
     </div>
   );
 }

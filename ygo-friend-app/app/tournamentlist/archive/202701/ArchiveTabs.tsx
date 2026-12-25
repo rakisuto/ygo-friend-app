@@ -37,7 +37,7 @@ interface Props {
 export default function ArchiveTabs({ season, activeTab, deckImages, deckImageLibrary, roulette: initialRoulette }: Props) {
   const router = useRouter();
   const pathname = usePathname();
-  // 縛りルールの抽選結果(発表中はリアルタイムに更新される)
+  // 縛りルールの抽選結果(開いたままでも自動で更新される)
   const roulette = useLiveRoulette(TOURNAMENT_ID, initialRoulette);
   const [myName] = useMyPlayerName();
   /** その回に紐付いた最新の抽選 */

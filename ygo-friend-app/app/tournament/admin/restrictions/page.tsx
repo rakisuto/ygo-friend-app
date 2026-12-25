@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { FollowUpSetting, Member, RestrictionRule } from '@/lib/roulette/types';
 import type { WheelList } from '@/lib/wheel/types';
-import { MAX_RULES, MIN_POOL_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
+import { MAX_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
 import { Button, Card, inputStyle, Message, adminFetch } from '../_components/admin-ui';
 
 
@@ -151,9 +151,9 @@ export default function RestrictionRulesPage() {
         <Link href="/tournament/admin" style={{ fontSize: '0.875rem', color: '#2563eb', textDecoration: 'none' }}>◀ 管理画面へ戻る</Link>
         <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#1e293b', marginTop: '8px' }}>⛓️ 縛りルール管理</h1>
         <p style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '4px', lineHeight: 1.7 }}>
-          ここで登録したルールは全大会共通で使えます。大会ごとに使うルールは、各大会の「縛りルール抽選」画面で選びます(最低{MIN_POOL_RULES}個)。
+          ここで登録したルールは全大会共通で使えます。抽選で出したいルールは、<Link href="/tournament/admin/wheel-lists" style={{ color: '#2563eb' }}>「ルーレットのリスト」</Link>に入れてください。
           <br />
-          「選ばれた種族の…」のように別の抽選で中身が決まる縛りは、「続けて抽選する」にチェックを入れてください。回すルーレットは<Link href="/tournament/admin/wheel-lists" style={{ color: '#2563eb' }}>「ルーレットのリスト」</Link>で作れます。
+          「選ばれた種族の…」のように別の抽選で中身が決まる縛りは、「続けて抽選する」にチェックを入れてください。続けて回すルーレットも「ルーレットのリスト」で作れます。
         </p>
       </div>
 
@@ -246,7 +246,7 @@ export default function RestrictionRulesPage() {
                           variant="outline"
                           style={{ padding: '6px 10px', color: '#dc2626' }}
                           onClick={() => {
-                            if (!confirm(`「${rule.name}」を削除しますか？\n(これまでの抽選結果の表示は残ります。大会の抽選設定からは外れます)`)) return;
+                            if (!confirm(`「${rule.name}」を削除しますか？\n(これまでの抽選結果の表示は残ります)`)) return;
                             run(() => adminFetch(`/api/roulette/rules?id=${encodeURIComponent(rule.id)}`, { method: 'DELETE' }), `「${rule.name}」を削除しました`).catch(() => {});
                           }}
                         >

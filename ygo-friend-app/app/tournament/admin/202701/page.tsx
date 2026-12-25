@@ -578,9 +578,9 @@ export default function AdminPage() {
                   🖼️ 画像ライブラリ
                 </HoverButton>
               </Link>
-              <Link href="/tournament/admin/roulette/202701" style={{ textDecoration: 'none' }}>
+              <Link href="/wheel/202701?operate=1" style={{ textDecoration: 'none' }}>
                 <HoverButton variant="ghost">
-                  🎰 縛りルール抽選
+                  🎡 ルーレット
                 </HoverButton>
               </Link>
               <HoverButton onClick={handleInfoEdit} variant="ghost">
