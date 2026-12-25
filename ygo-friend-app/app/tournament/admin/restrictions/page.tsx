@@ -91,6 +91,9 @@ function FollowUpField({ rule, lists, onChange }: { rule: RestrictionRule; lists
           {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       )}
+      {on && listId && !missing && (
+        <Link href={`/tournament/admin/wheel-lists?list=${encodeURIComponent(listId)}`} style={{ color: '#2563eb' }}>リストを編集 ▶</Link>
+      )}
     </div>
   );
 }

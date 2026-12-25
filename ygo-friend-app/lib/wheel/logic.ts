@@ -99,7 +99,7 @@ export function validateList(name: unknown, items: unknown): { ok: true; name: s
     const description = typeof it.description === 'string' ? it.description : '';
     if (title.trim().length > WHEEL_ITEM_TITLE_MAX) return { ok: false, error: `${i + 1}行目: タイトルは${WHEEL_ITEM_TITLE_MAX}文字以内にしてください` };
     if (description.length > WHEEL_ITEM_DESCRIPTION_MAX) return { ok: false, error: `${i + 1}行目: 詳細は${WHEEL_ITEM_DESCRIPTION_MAX}文字以内にしてください` };
-    out.push({ id: it.id, title, description, textColor: sanitizeColor(it.textColor), bgColor: sanitizeColor(it.bgColor) });
+    out.push({ id: it.id, title, description, ruleId: typeof it.ruleId === 'string' && it.ruleId ? it.ruleId.slice(0, 100) : undefined, textColor: sanitizeColor(it.textColor), bgColor: sanitizeColor(it.bgColor) });
   }
   return { ok: true, name: name.trim(), items: out };
 }

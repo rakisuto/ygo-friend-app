@@ -6,9 +6,9 @@ export function snapshotOf(rule: RestrictionRule): RuleSnapshot {
   return { name: rule.name, description: rule.description, ...(rule.followUp ? { followUp: rule.followUp } : {}) };
 }
 
-/** ルーレットの項目と同じ名前の縛りルールに「続けて抽選」が付いていれば、その設定を返す */
-export function followUpOfTitle(rules: RestrictionRule[], title: string) {
-  return rules.find(r => !r.archived && r.followUp && r.name.trim() === title.trim())?.followUp;
+/** ルーレットの項目に当たる縛りルール。選んで紐付けたものを優先し、なければ同じ名前のもの */
+export function ruleOfItem(rules: RestrictionRule[], item: { title: string; ruleId?: string }): RestrictionRule | undefined {
+  return rules.find(r => !r.archived && (item.ruleId ? r.id === item.ruleId : r.name.trim() === item.title.trim()));
 }
 
 /** 続けて行う抽選がまだ終わっていない縛りか */

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import LinkText from '@/app/components/LinkText';
 import type { TeamKey } from '@/app/tournament/types';
 import { TEAM_COLORS } from '@/lib/tournament/team';
 import type { FollowUpResult, RuleSnapshot } from '@/lib/roulette/types';
@@ -80,7 +81,7 @@ export function RuleChip({ rule, result, compact = false }: { rule: RuleSnapshot
             fontSize: compact ? '0.75rem' : '0.8125rem', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
           }}
         >
-          {description}
+          <LinkText text={description} />
         </div>
       )}
     </div>
