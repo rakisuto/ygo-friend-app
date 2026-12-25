@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { Match, Player, Session, DeckImageMap, DeckImageLibrary, DeckImageLayer } from '../types';
+import PlayerName from '@/app/components/PlayerName';
 import DeckImageFrame from './DeckImageFrame';
 import DeckImagePicker from './DeckImagePicker';
 import { isConfirmed } from '@/lib/tournament/points';
@@ -317,7 +318,7 @@ export default function MatchTable({ session, players, isAdmin, firstSelectable,
                       {playerIconMap[match.firstPlayerId] && (
                         <img src={playerIconMap[match.firstPlayerId]} alt="" style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'cover', flexShrink: 0 }} />
                       )}
-                      {firstWon && '🏆 '}{playerMap[match.firstPlayerId]}
+                      {firstWon && '🏆 '}<PlayerName name={playerMap[match.firstPlayerId] ?? ''} />
                     </span>
                   </td>
 
@@ -374,7 +375,7 @@ export default function MatchTable({ session, players, isAdmin, firstSelectable,
                       {playerIconMap[match.secondPlayerId] && (
                         <img src={playerIconMap[match.secondPlayerId]} alt="" style={{ width: '20px', height: '20px', borderRadius: '4px', objectFit: 'cover', flexShrink: 0 }} />
                       )}
-                      {secondWon && '🏆 '}{playerMap[match.secondPlayerId]}
+                      {secondWon && '🏆 '}<PlayerName name={playerMap[match.secondPlayerId] ?? ''} />
                     </span>
                   </td>
 

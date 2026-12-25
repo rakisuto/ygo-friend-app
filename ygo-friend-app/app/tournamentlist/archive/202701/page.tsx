@@ -3,6 +3,7 @@ import type { Season, DeckImageMap, DeckImageLibrary } from '@/app/tournament/ty
 import { getRoulette, toPublicRoulette } from '@/lib/roulette/store';
 import type { PublicRoulette } from '@/lib/roulette/types';
 import { isTeamBattle, TEAM_KEYS, teamLabel } from '@/lib/tournament/team';
+import PlayerName from '@/app/components/PlayerName';
 import ArchiveTabs, { type Tab } from './ArchiveTabs';
 
 export const revalidate = 0;
@@ -59,11 +60,17 @@ export default async function Archive202701Page({ searchParams }: PageProps) {
           {season?.name || '次回大会(仮)'}
         </h1>
         {season && (
-          <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.875rem', marginTop: '0.25rem', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>
-            {isTeamBattle(season)
-              ? TEAM_KEYS.map(k => `${teamLabel(season, k)}: ${season.players.filter(p => p.team === k).map(p => p.name).join('・')}`).join(' / ')
-              : `参加プレイヤー: ${season.players.map(p => p.name).join('・')}`}
-          </p>
+          <div style={{ color: 'rgba(255,255,255,0.9)', fontSize: '0.875rem', marginTop: '0.5rem', textShadow: '0 1px 4px rgba(0,0,0,0.6)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {(isTeamBattle(season)
+              ? TEAM_KEYS.map(k => ({ label: teamLabel(season!, k), players: season!.players.filter(p => p.team === k) }))
+              : [{ label: '参加プレイヤー', players: season.players }]
+            ).map(group => (
+              <div key={group.label} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px' }}>
+                <span>{group.label}:</span>
+                {group.players.map(p => <PlayerName key={p.id} name={p.name} size={28} />)}
+              </div>
+            ))}
+          </div>
         )}
       </div>
 

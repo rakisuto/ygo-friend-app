@@ -3,6 +3,7 @@
 import type { TeamKey } from '@/app/tournament/types';
 import type { TeamDraw } from '@/lib/team/types';
 import { tracePath, traceProgress } from '@/lib/team/amida';
+import PlayerIcon, { type PlayerIcons } from '@/app/components/PlayerIcon';
 import { TEAM_COLORS } from '@/lib/tournament/team';
 
 const COL_W = 100;
@@ -29,14 +30,27 @@ function cutPath(points: { x: number; y: number }[], progress: number) {
   return out;
 }
 
+const maxWidth = (n: number) => `${Math.max(440, n * 120)}px`;
+
+/** 線の上に並べるアイコン。下の図と列の幅がそろう。まだ選ばれていない線は空ける */
+function IconRow({ names, icons }: { names: (string | null)[]; icons: PlayerIcons }) {
+  return (
+    <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: `repeat(${names.length}, 1fr)`, justifyItems: 'center', maxWidth: maxWidth(names.length), minHeight: '52px', margin: '0 auto' }}>
+      {names.map((name, i) => <span key={i}>{name && <PlayerIcon name={name} layers={icons[name]} size={52} />}</span>)}
+    </div>
+  );
+}
+
 /** 始める前のあみだくじ。選ばれた人だけを線の上に出し、横棒とチームは隠しておく */
-export function AmidaPrepSvg({ names }: { names: (string | null)[] }) {
+export function AmidaPrepSvg({ names, icons }: { names: (string | null)[]; icons: PlayerIcons }) {
   const n = names.length;
   const rows = 12;
   const px = (x: number) => COL_W / 2 + x * COL_W;
   const bottom = TOP + ROW_H * rows;
   return (
-    <svg viewBox={`0 0 ${COL_W * n} ${bottom + BOTTOM}`} style={{ width: '100%', maxWidth: `${Math.max(440, n * 120)}px`, display: 'block', margin: '0 auto' }} role="img" aria-label="準備中のあみだくじ">
+    <>
+    <IconRow names={names} icons={icons} />
+    <svg viewBox={`0 0 ${COL_W * n} ${bottom + BOTTOM}`} style={{ width: '100%', maxWidth: maxWidth(n), display: 'block', margin: '0 auto' }} role="img" aria-label="準備中のあみだくじ">
       {names.map((name, i) => (
         <g key={i}>
           <line x1={px(i)} y1={TOP} x2={px(i)} y2={bottom} stroke="#cbd5e1" strokeWidth={5} strokeLinecap="round" />
@@ -49,11 +63,12 @@ export function AmidaPrepSvg({ names }: { names: (string | null)[] }) {
       <rect x={14} y={TOP + ROW_H * 1.5} width={COL_W * n - 28} height={ROW_H * (rows - 3)} rx={12} fill="#334155" />
       <text x={(COL_W * n) / 2} y={TOP + (ROW_H * rows) / 2} textAnchor="middle" dominantBaseline="central" fontSize={16} fontWeight={700} fill="#fff">スタートすると開きます</text>
     </svg>
+    </>
   );
 }
 
 /** あみだくじ。elapsedMs(始まってからの時間)のところまでたどった状態で描く */
-export default function AmidaSvg({ draw, elapsedMs, teamNames }: { draw: TeamDraw; elapsedMs: number; teamNames: Record<TeamKey, string> }) {
+export default function AmidaSvg({ draw, elapsedMs, teamNames, icons }: { draw: TeamDraw; elapsedMs: number; teamNames: Record<TeamKey, string>; icons: PlayerIcons }) {
   const n = draw.players.length;
   const width = COL_W * n;
   const height = TOP + ROW_H * draw.rows + BOTTOM;
@@ -69,7 +84,9 @@ export default function AmidaSvg({ draw, elapsedMs, teamNames }: { draw: TeamDra
   });
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxWidth: `${Math.max(440, n * 120)}px`, display: 'block', margin: '0 auto' }} role="img" aria-label="あみだくじ">
+    <>
+    <IconRow names={draw.players.map(p => p.name)} icons={icons} />
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxWidth: maxWidth(n), display: 'block', margin: '0 auto' }} role="img" aria-label="あみだくじ">
       {draw.players.map((p, i) => (
         <line key={p.id} x1={px(i)} y1={py(0)} x2={px(i)} y2={py(draw.rows)} stroke="#cbd5e1" strokeWidth={5} strokeLinecap="round" />
       ))}
@@ -101,5 +118,6 @@ export default function AmidaSvg({ draw, elapsedMs, teamNames }: { draw: TeamDra
         </g>
       ))}
     </svg>
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { landingAngle } from '@/lib/wheel/logic';
 import type { PublicWheel, WheelSpin } from '@/lib/wheel/types';
 import { adminFetch } from '@/app/tournament/admin/_components/admin-ui';
+import BgmControl from './BgmControl';
 import { audioReady, playFanfare, playStart, playTick, unlockAudio } from './sound';
 
 const SOUND_KEY = 'ygo:wheelSound';
@@ -205,6 +206,7 @@ export function SoundToggle({ wheel }: { wheel: ReturnType<typeof useWheel> }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
       {soundOn && !audioOk && <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>画面をタップすると音が出ます</span>}
+      <BgmControl />
       <button
         type="button"
         onClick={toggleSound}

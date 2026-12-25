@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { Season } from '@/app/tournament/types';
+import PlayerName from '@/app/components/PlayerName';
 import { computePlayerStats } from '@/lib/tournament/stats';
 import type { DeckMatchupEntry } from '@/lib/tournament/stats';
 import { playerPoints } from '@/lib/tournament/points';
@@ -190,7 +191,8 @@ export default function PlayerStatsContent({ season }: Props) {
         <>
           {/* 総合成績 */}
           <SectionCard title="総合成績">
-            <div style={{ fontSize: '1.375rem', fontWeight: 700, color: '#f1f5f9', marginBottom: '12px' }}>
+            <div style={{ fontSize: '1.375rem', fontWeight: 700, color: '#f1f5f9', marginBottom: '12px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 16px' }}>
+              <PlayerName name={season.players.find(p => p.id === selectedId)?.name ?? ''} size={48}>{''}</PlayerName>
               <WinRateBadge wins={stats.totalWins} losses={stats.totalLosses} winRate={stats.winRate} />
             </div>
             <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
@@ -275,7 +277,7 @@ export default function PlayerStatsContent({ season }: Props) {
                     {vsEntries.sort((a, b) => b[1].winRate - a[1].winRate).map(([id, r]) => (
                       <tr key={id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                         <td style={{ padding: '8px', color: 'rgba(226,232,240,0.9)', fontWeight: 500 }}>
-                          {r.opponentName}
+                          <PlayerName name={r.opponentName} size={26} />
                           <FirstSecondSub fw={r.firstWins} fl={r.firstLosses} sw={r.secondWins} sl={r.secondLosses} />
                         </td>
                         <td style={{ padding: '8px', textAlign: 'center', color: '#4ade80', fontWeight: 600 }}>{r.wins}</td>

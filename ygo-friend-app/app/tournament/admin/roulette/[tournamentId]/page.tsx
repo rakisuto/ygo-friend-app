@@ -9,6 +9,7 @@ import type { Draw, ExcludePrevious, RestrictionRule, RouletteSettings, Tourname
 import { EXCLUDE_PREVIOUS_LABELS, MAX_RULES_PER_PLAYER, MIN_POOL_RULES } from '@/lib/roulette/draw';
 import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { findRouletteTournament } from '@/lib/tournament/registry';
+import { useConfirm } from '../../_components/useConfirm';
 import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
 import PlayerOrder from '@/app/components/PlayerOrder';
 import { Button, Card, inputStyle, Message, adminFetch } from '../../_components/admin-ui';
@@ -54,6 +55,7 @@ export default function RouletteAdminPage() {
   const tournament = findRouletteTournament(tournamentId);
   const router = useRouter();
   const icons = usePlayerIcons();
+  const { ask, dialog } = useConfirm();
 
   const [roulette, setRoulette] = useState<TournamentRoulette | null>(null);
   const [season, setSeason] = useState<Season | null | undefined>(undefined);
@@ -188,6 +190,23 @@ export default function RouletteAdminPage() {
     if (task) router.push(followUpPath(tournament.id, task));
   };
 
+  const resetAll = async () => {
+    const ok = await ask(
+      `抽選データをすべて消しますか？\n\n消えるもの: ${roulette.draws.length}件の抽選結果(発表の途中のものも含む)、続けて抽選の結果、ルーレットの記録\n残るもの: 参加者・試合・チーム分け・縛りルール・抽選設定\n\n元には戻せません。`,
+      { okLabel: 'すべて消す', danger: true }
+    );
+    if (ok) run(() => adminFetch<TournamentRoulette>(`${base}/reset`, { method: 'POST' }), '抽選データをすべて消しました');
+  };
+  const resetCard = (
+    <Card style={{ border: '1px solid #fecaca', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 260px' }}>
+        <h2 style={{ ...sectionTitle, marginBottom: '2px' }}>🧹 抽選データの初期化</h2>
+        <p style={{ fontSize: '0.8125rem', color: '#64748b', lineHeight: 1.6 }}>抽選の結果とルーレットの記録だけを、まとめて消します。参加者・試合・チーム分けは残ります。</p>
+      </div>
+      <Button variant="danger" disabled={busy} onClick={resetAll}>抽選データをすべて消す</Button>
+    </Card>
+  );
+
   return (
     <main style={{ maxWidth: '820px', margin: '0 auto', padding: '1.5rem 1rem 4rem' }}>
       <div style={{ marginBottom: '16px' }}>
@@ -201,16 +220,23 @@ export default function RouletteAdminPage() {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <Message text={error} kind="error" />
-        <Message text={notice} kind="success" />
+        {dialog}
+        {/* 下のほうのボタンを押したときも結果が見えるように、上に貼り付けておく */}
+        <div aria-live="polite" style={{ position: 'sticky', top: '60px', zIndex: 10, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <Message text={error} kind="error" />
+          <Message text={notice} kind="success" />
+        </div>
 
         {!season ? (
+          <>
           <Card>
             <Message text="先に大会のシーズンを生成してください(抽選対象のプレイヤーは、大会の参加プレイヤーから選びます)" kind="info" />
             <div style={{ marginTop: '12px' }}>
               <Link href={`/tournament/admin/${tournament.id}`}><Button>大会の管理画面へ</Button></Link>
             </div>
           </Card>
+          {roulette.draws.length > 0 && resetCard}
+          </>
         ) : (
           <>
             {/* ── 抽選設定 ── */}
@@ -229,6 +255,7 @@ export default function RouletteAdminPage() {
                           checked={settings.targetPlayerIds.includes(p.id)}
                           onChange={() => setSettings({ ...settings, targetPlayerIds: toggle(settings.targetPlayerIds, p.id) })}
                         />
+                        <PlayerIcon name={p.name} layers={icons[p.name]} size={24} />
                         <span style={{ fontSize: '0.875rem' }}>{p.name}</span>
                       </label>
                     ))}
@@ -402,6 +429,8 @@ export default function RouletteAdminPage() {
               )}
             </Card>
 
+            {resetCard}
+
             {/* ── 抽選の履歴 ── */}
             {[...roulette.draws].reverse().map(draw => {
               const isLatest = draw.id === latest?.id;
@@ -451,7 +480,7 @@ export default function RouletteAdminPage() {
                               disabled={busy}
                               style={{ padding: '4px 8px', minHeight: '32px', fontSize: '0.75rem' }}
                               onClick={async () => {
-                                if (!confirm(`${a.playerName}さんの結果を Discord に${draw.notified?.[a.playerId] !== undefined ? 'もう一度' : ''}通知しますか？`)) return;
+                                if (!(await ask(`${a.playerName}さんの結果を Discord に${draw.notified?.[a.playerId] !== undefined ? 'もう一度' : ''}通知しますか？`))) return;
                                 setBusy(true);
                                 setError('');
                                 try {
@@ -472,8 +501,8 @@ export default function RouletteAdminPage() {
                               variant="ghost"
                               disabled={busy}
                               style={{ padding: '4px 8px', minHeight: '32px', fontSize: '0.75rem' }}
-                              onClick={() => {
-                                if (!confirm(`${a.playerName}さんの縛りだけを引き直しますか？`)) return;
+                              onClick={async () => {
+                                if (!(await ask(`${a.playerName}さんの縛りだけを引き直しますか？`))) return;
                                 drawAction(draw, { action: 'redrawPlayer', playerId: a.playerId }, `${a.playerName}さんを引き直しました`)
                                   .then(r => r && revealed && notifyLater(draw.id, [a.playerId]));
                               }}
@@ -517,9 +546,9 @@ export default function RouletteAdminPage() {
                       <Button
                         variant="secondary"
                         disabled={busy}
-                        onClick={() => {
-                          if (pendingOf(draw).length > 0 && !confirm('まだ終わっていない「続けて抽選」があります。このまま投稿しますか？')) return;
-                          if (draw.announcedAt && !confirm('この抽選結果はすでに Discord に投稿しています。もう一度投稿しますか？')) return;
+                        onClick={async () => {
+                          if (pendingOf(draw).length > 0 && !(await ask('まだ終わっていない「続けて抽選」があります。このまま投稿しますか？'))) return;
+                          if (draw.announcedAt && !(await ask('この抽選結果はすでに Discord に投稿しています。もう一度投稿しますか？'))) return;
                           run(() => adminFetch<TournamentRoulette>(`${base}/draws/${draw.id}/announce`, { method: 'POST' }), 'Discord に投稿しました');
                         }}
                       >
@@ -553,8 +582,8 @@ export default function RouletteAdminPage() {
                           variant="outline"
                           disabled={busy}
                           style={{ color: '#b45309' }}
-                          onClick={() => {
-                            if (!confirm('全員の縛りを、現在の抽選設定で引き直しますか？\n発表もはじめからやり直しになります。')) return;
+                          onClick={async () => {
+                            if (!(await ask('全員の縛りを、現在の抽選設定で引き直しますか？\n発表もはじめからやり直しになります。'))) return;
                             drawAction(draw, { action: 'redraw' }, '全員を引き直しました。「発表」ボタンで公開してください');
                           }}
                         >
@@ -564,8 +593,8 @@ export default function RouletteAdminPage() {
                           variant="outline"
                           disabled={busy}
                           style={{ color: '#dc2626' }}
-                          onClick={() => {
-                            if (!confirm(`「${draw.label}」を削除しますか？\n公開ページからも消えます。`)) return;
+                          onClick={async () => {
+                            if (!(await ask(`「${draw.label}」を削除しますか？\n公開ページからも消えます。`, { okLabel: '削除する', danger: true }))) return;
                             run(() => adminFetch<TournamentRoulette>(`${base}/draws/${draw.id}`, { method: 'DELETE' }), '抽選を削除しました');
                           }}
                         >

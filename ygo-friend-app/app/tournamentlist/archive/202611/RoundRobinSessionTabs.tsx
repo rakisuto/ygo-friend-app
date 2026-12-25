@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { Season, DeckImageMap, DeckImageLibrary } from '@/app/tournament/types';
+import PlayerName from '@/app/components/PlayerName';
 import DeckImageFrame from '@/app/tournament/components/DeckImageFrame';
 import { isTeamBattle, TEAM_COLORS } from '@/lib/tournament/team';
 import { computePointStandings, matchPoints } from '@/lib/tournament/points';
@@ -62,7 +63,7 @@ function PlayerCell({ name, iconPath, won, teamColor }: { name?: string; iconPat
           borderBottom: teamColor ? `2px solid ${teamColor}` : undefined,
         }}
       >
-        {name}
+        <PlayerName name={name} size={28} stacked />
       </span>
     </div>
   );
@@ -86,11 +87,10 @@ export default function RoundRobinSessionTabs({ season, statSeason, deckImages, 
   const playerMap = Object.fromEntries(season.players.map(p => [p.id, p.name]));
   const playerIconMap = Object.fromEntries(season.players.map(p => [p.id, p.iconPath]));
   // 先攻未定の試合の表示用「A vs B」(プレイヤー登録順で固定)
-  const versus = (idA: string, idB: string) =>
-    [idA, idB]
-      .sort((a, b) => season.players.findIndex(p => p.id === a) - season.players.findIndex(p => p.id === b))
-      .map(id => playerMap[id])
-      .join(' vs ');
+  const versus = (idA: string, idB: string) => {
+    const [a, b] = [idA, idB].sort((x, y) => season.players.findIndex(p => p.id === x) - season.players.findIndex(p => p.id === y));
+    return <><PlayerName name={playerMap[a] ?? ''} size={28} /> vs <PlayerName name={playerMap[b] ?? ''} size={28} /></>;
+  };
   // チーム戦ではチームの色、個人戦では人ごとの色
   const teamBattle = isTeamBattle(season);
   const accentOf = (playerId: string) => {
@@ -145,7 +145,7 @@ export default function RoundRobinSessionTabs({ season, statSeason, deckImages, 
               }}
             >
               <div style={{ fontSize: '0.75rem', fontWeight: 700, color: accent, marginBottom: '6px', wordBreak: 'break-word' }}>
-                {p.name}
+                <PlayerName name={p.name} size={44} stacked />
               </div>
               <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#fff', textShadow: `0 0 18px ${accent}`, lineHeight: 1.1 }}>
                 {rec?.points ?? 0}<span style={{ fontSize: '0.8125rem', marginLeft: '3px', fontWeight: 600, color: accent }}>点</span>
