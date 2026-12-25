@@ -41,6 +41,10 @@ export async function PUT(req: NextRequest, { params }: Params) {
           listId: 'listId' in body ? str(body.listId) : state.selection.listId,
           playerId: 'playerId' in body ? str(body.playerId) : state.selection.playerId,
           sessionId: 'sessionId' in body ? str(body.sessionId) : state.selection.sessionId,
+          // 人や回を選び直したら、続けて行う抽選のリストは縛りルールで決めたものに戻す
+          followUpListId: 'followUpListId' in body
+            ? str(body.followUpListId)
+            : 'playerId' in body || 'sessionId' in body ? undefined : state.selection.followUpListId,
           updatedAt: Date.now(),
         },
       };

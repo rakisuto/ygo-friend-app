@@ -38,9 +38,3 @@ export const sameTask = (
   a: Pick<FollowUpTask, 'drawId' | 'playerId' | 'ruleId'>,
   b: Pick<FollowUpTask, 'drawId' | 'playerId' | 'ruleId'>
 ) => a.drawId === b.drawId && a.playerId === b.playerId && a.ruleId === b.ruleId;
-
-/** 続けて行う抽選のページの URL。task を渡すと、その抽選を選んだ状態で開く */
-export function followUpPath(tournamentId: string, task?: Pick<FollowUpTask, 'drawId' | 'playerId' | 'ruleId'>): string {
-  const base = `/wheel/${tournamentId}/followup`;
-  return task ? `${base}?${new URLSearchParams({ draw: task.drawId, player: task.playerId, rule: task.ruleId })}` : base;
-}

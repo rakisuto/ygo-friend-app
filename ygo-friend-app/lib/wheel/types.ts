@@ -75,6 +75,8 @@ export interface WheelSelection {
   listId?: string;
   playerId?: string;
   sessionId?: string;
+  /** 続けて行う抽選で回すリスト。縛りルールで決めたものから変えるときだけ入る */
+  followUpListId?: string;
   updatedAt: number;
 }
 
@@ -113,6 +115,8 @@ export interface PublicWheel {
   board?: WheelBoard;
   /** 続けて行う抽選(終わったものも含む) */
   followUps: FollowUpTask[];
+  /** いま選んでいる人の、次に回す「続けて行う抽選」。あれば盤面もそのリストになる */
+  nextFollowUp?: FollowUpTask;
   lists: { id: string; name: string; count: number }[];
   players: { id: string; name: string; team?: TeamKey }[];
   /** 決めた順番に並んでいる。progress は選んでいる回での進み具合 */

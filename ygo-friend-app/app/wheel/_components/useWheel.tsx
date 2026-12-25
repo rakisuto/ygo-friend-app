@@ -14,7 +14,7 @@ const HOLD_MS = 5000;
 const mod = (a: number, m: number) => ((a % m) + m) % m;
 
 /**
- * ルーレットの状態の読み込みと、回転・効果音。「ルーレット」と「続けて抽選」の両方のページで使う。
+ * ルーレットの状態の読み込みと、回転・効果音。
  * operating が true の画面(操作している人)が、止まったときに結果を大会へ反映する。
  */
 export function useWheel(tournamentId: string, operating: boolean) {
@@ -70,7 +70,7 @@ export function useWheel(tournamentId: string, operating: boolean) {
     adminFetch<PublicWheel>(`${base}/apply`, { method: 'POST' }).then(d => {
       setData(d);
       if (d.notifyError) setError(`Discord に通知できませんでした: ${d.notifyError}`);
-    }).catch(() => {});
+    }).catch(e => setError(`結果を反映できませんでした: ${e instanceof Error ? e.message : String(e)}`));
   }, [base]);
 
   /** 新しい回転が来たら、残り時間で回して止める。読み込んだ時点で止まっていれば、その位置に置くだけ */
@@ -197,14 +197,14 @@ export function useWheel(tournamentId: string, operating: boolean) {
 
   return {
     base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding,
-    busy, error, call, soundOn, audioOk, toggleSound,
+    busy, error, call, apply, soundOn, audioOk, toggleSound,
   };
 }
 
 export function SoundToggle({ wheel }: { wheel: ReturnType<typeof useWheel> }) {
   const { soundOn, audioOk, toggleSound } = wheel;
   return (
-    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
       {soundOn && !audioOk && <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>画面をタップすると音が出ます</span>}
       <BgmControl />
       <button

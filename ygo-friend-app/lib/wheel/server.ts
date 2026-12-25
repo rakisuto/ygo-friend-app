@@ -88,16 +88,15 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
 export async function advanceTurn(t: RouletteTournament, state: WheelState, spin: WheelSpin): Promise<WheelState> {
   const spins = state.spinsPerPlayer ?? DEFAULT_SPINS_PER_PLAYER;
   const sel = state.selection;
-  if (spins === 0) return state;
-  const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
-  const target = spin.followUpFor;
   // 続けて行う抽選が終わったら、盤面を元のリストに戻す
-  const back = target ? { ...state, selection: { ...sel, updatedAt: Date.now() } } : state;
+  const back = spin.followUpFor ? { ...state, selection: { ...sel, followUpListId: undefined, updatedAt: Date.now() } } : state;
+  if (spins === 0) return back;
+  const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
   if (sel.playerId !== spin.playerId || sel.sessionId !== spin.sessionId) return back;
   const players = orderPlayers(season?.players ?? [], state.order);
   const progress = turnProgress(roulette.draws, spin.sessionId, players, spins);
   const next = progress[spin.playerId]?.done ? nextTurn(players, progress, spin.playerId) : undefined;
-  return next ? { ...state, selection: { ...sel, playerId: next, updatedAt: Date.now() } } : back;
+  return next ? { ...state, selection: { ...sel, playerId: next, followUpListId: undefined, updatedAt: Date.now() } } : back;
 }
 
 /** 順番・回数・回を変えたあとに、回す人を選び直す */
@@ -119,16 +118,30 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
   const players = orderPlayers(season?.players ?? [], state.order);
   const spinsPerPlayer = state.spinsPerPlayer ?? DEFAULT_SPINS_PER_PLAYER;
 
+  const followUps = followUpTasks(roulette.draws, season?.sessions ?? []);
+  const spinningNow = Boolean(spin && !spinFinished(spin, now));
+  // 選んでいる人に続けて行う抽選が残っていれば、次に回すのはそれ
+  const nextFollowUp = spinningNow ? undefined : followUps.find(f => !f.result && f.playerId === sel.playerId && f.sessionId === sel.sessionId);
+  const followUpList = nextFollowUp && lists.find(l => l.id === (sel.followUpListId ?? nextFollowUp.listId));
+
   let board: PublicWheel['board'];
+  if (followUpList) {
+    const items = boardItems(followUpList.items);
+    board = {
+      listId: followUpList.id,
+      listName: followUpList.name,
+      items,
+      excludedItemIds: excludedFor(followUpList.id, items, state.picks, sel.playerId, state.avoidCrossDuplicate),
+    };
   // 回転中、または回したあと選び直していない間は、回したときの盤面を出す(続けて行う抽選では、選んでいるリストは変わらない)
-  if (spin && (!spinFinished(spin, now) || ((spin.followUpFor || sel.listId === spin.listId) && sel.updatedAt <= spin.startedAt))) {
+  } else if (spin && (spinningNow || ((spin.followUpFor || sel.listId === spin.listId) && sel.updatedAt <= spin.startedAt))) {
     board = {
       listId: spin.listId,
       listName: spin.listName,
       items: spin.items,
-      excludedItemIds: spinFinished(spin, now)
-        ? excludedFor(spin.listId, spin.items, state.picks, spin.playerId, state.avoidCrossDuplicate)
-        : spin.excludedItemIds,
+      excludedItemIds: spinningNow
+        ? spin.excludedItemIds
+        : excludedFor(spin.listId, spin.items, state.picks, spin.playerId, state.avoidCrossDuplicate),
     };
   } else if (sel.listId) {
     const list = lists.find(l => l.id === sel.listId);
@@ -151,7 +164,8 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
     picks: state.picks,
     current: spin,
     board,
-    followUps: followUpTasks(roulette.draws, season?.sessions ?? []),
+    followUps,
+    nextFollowUp,
     lists: lists.map(l => ({ id: l.id, name: l.name, count: boardItems(l.items).length })),
     players: players.map(p => ({ id: p.id, name: p.name, team: p.team })),
     spinsPerPlayer,

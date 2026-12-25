@@ -50,7 +50,7 @@ export default function WheelSvg({
   const excluded = new Set(excludedIds.filter(id => id !== highlightId));
 
   return (
-    <div style={{ position: 'relative', width: 'min(92vw, 440px)', aspectRatio: '1 / 1', margin: '0 auto' }}>
+    <div className="wheel-board" style={{ position: 'relative', aspectRatio: '1 / 1', margin: '0 auto' }}>
       {/* 針 */}
       <svg viewBox="0 0 40 40" style={{ position: 'absolute', left: '50%', top: '-6px', width: '40px', transform: 'translateX(-50%)', zIndex: 2, filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.35))' }} aria-hidden>
         <path d="M20 38 L6 6 Q20 0 34 6 Z" fill="#dc2626" stroke="#fff" strokeWidth="2" />
