@@ -104,6 +104,12 @@ table, th, td {
   }
 }
 
+/* ── ルーレットの盤面。上の見出しと下の「回す」ボタンが、スクロールせずに1画面に収まる大きさにする ── */
+.wheel-board {
+  width: min(100%, 440px, max(220px, calc(100vh - 350px)));
+  width: min(100%, 440px, max(220px, calc(100dvh - 350px)));
+}
+
 /* ── 大会概要などのMarkdown表示（ダーク背景向け） ── */
 .markdown-body-dark {
   color: rgba(226,232,240,0.95);

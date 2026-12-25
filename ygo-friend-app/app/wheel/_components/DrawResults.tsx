@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import type { Draw, TournamentRoulette } from '@/lib/roulette/types';
+import type { Draw, FollowUpTask, TournamentRoulette } from '@/lib/roulette/types';
 import type { PublicWheel } from '@/lib/wheel/types';
-import { followUpPath, isFollowUpPending } from '@/lib/roulette/followup';
+import { isFollowUpPending } from '@/lib/roulette/followup';
 import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { adminFetch, Button, Card, inputStyle, Message } from '@/app/tournament/admin/_components/admin-ui';
 import PlayerIcon from '@/app/components/PlayerIcon';
@@ -19,7 +18,7 @@ function formatDateTime(iso: string) {
 }
 
 /** 大会の各回に反映した結果の管理(Discord への投稿・回の変更・削除・初期化)。操作する人の画面にだけ出す */
-export default function DrawResults({ tournamentId, wheel, icons, disabled, reloadKey, ask, onChanged }: {
+export default function DrawResults({ tournamentId, wheel, icons, disabled, reloadKey, ask, onChanged, onResume }: {
   tournamentId: string;
   wheel: PublicWheel;
   icons: PlayerIcons;
@@ -29,6 +28,8 @@ export default function DrawResults({ tournamentId, wheel, icons, disabled, relo
   ask: (text: string, options?: { okLabel?: string; danger?: boolean }) => Promise<boolean>;
   /** 結果を変えたあとに呼ぶ。cleared はルーレットの記録も消したとき */
   onChanged: (cleared: boolean) => void;
+  /** 残っている「続けて行う抽選」を回せる状態にする */
+  onResume: (task: FollowUpTask) => void;
 }) {
   const [draws, setDraws] = useState<Draw[] | null>(null);
   const [working, setWorking] = useState(false);
@@ -110,9 +111,9 @@ export default function DrawResults({ tournamentId, wheel, icons, disabled, relo
                   </div>
                 ))}
                 {pending.length > 0 && (
-                  <Link href={followUpPath(tournamentId, pending[0])} style={{ display: 'block', margin: '4px 0 12px', padding: '10px 12px', borderRadius: '8px', background: '#fff7ed', border: '1px solid #fdba74', color: '#9a3412', fontSize: '0.875rem', fontWeight: 700 }}>
-                    🎯 続けて行う抽選が{pending.length}件残っています ▶
-                  </Link>
+                  <Button variant="outline" disabled={busy} onClick={() => onResume(pending[0])} style={{ display: 'block', width: '100%', margin: '4px 0 12px', color: '#9a3412', borderColor: '#fdba74', whiteSpace: 'normal' }}>
+                    🎯 続けて行う抽選が{pending.length}件残っています(回す)
+                  </Button>
                 )}
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <Button

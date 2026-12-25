@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { findRouletteTournament } from '@/lib/tournament/registry';
-import { segmentColors, wheelRuleKey, WHEEL_MIN_ITEMS } from '@/lib/wheel/logic';
+import { segmentColors, WHEEL_MIN_ITEMS } from '@/lib/wheel/logic';
 import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
-import { followUpPath } from '@/lib/roulette/followup';
+import type { FollowUpTask } from '@/lib/roulette/types';
 import type { PublicWheel } from '@/lib/wheel/types';
 import { adminFetch, OperatorPanelButton, useOperatorPanel } from '@/app/tournament/admin/_components/admin-ui';
 import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
@@ -18,8 +17,8 @@ import DrawResults from '../_components/DrawResults';
 import WheelSvg from '../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../_components/useWheel';
 
-/** 止まった縛りに「続けて抽選」があるとき、結果を見せてから移るまでの時間 */
-const FOLLOW_UP_DELAY_MS = 4000;
+/** 止まってからこの時間がたっても反映されていなければ、手で反映できるようにする */
+const APPLY_LATE_MS = 4000;
 
 const card: React.CSSProperties = {
   background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
@@ -38,10 +37,9 @@ function defaultSessionId(sessions: PublicWheel['sessions']): string | undefined
 
 export default function WheelPage({ params }: { params: { tournamentId: string } }) {
   const tournament = findRouletteTournament(params.tournamentId);
-  const router = useRouter();
   const [panelOpen, setPanelOpen] = useOperatorPanel();
   const wheel = useWheel(params.tournamentId, panelOpen);
-  const { base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding, busy, error, call } = wheel;
+  const { base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding, busy, error, call, apply } = wheel;
   const icons = usePlayerIcons();
   const { ask, dialog } = useConfirm();
   const select = (patch: Record<string, unknown>) =>
@@ -74,21 +72,29 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
   const shownItem = shownSpin?.items.find(i => i.id === shownSpin.resultItemId);
   const shownIndex = shownSpin ? shownSpin.items.findIndex(i => i.id === shownSpin.resultItemId) : -1;
 
-  // 止まった縛りに「続けて抽選」が付いていて、まだ終わっていなければ、その抽選
-  const nextTask = !spinning && shownSpin && !shownSpin.followUpFor
-    ? data?.followUps.find(t => !t.result && t.sessionId === shownSpin.sessionId && t.playerName === shownSpin.playerName && t.ruleId === wheelRuleKey(shownSpin))
-    : undefined;
-  const pendingCount = data?.followUps.filter(t => !t.result).length ?? 0;
+  // いま選んでいる人に続けて行う抽選が残っていれば、次に回すのはそれ
+  const task = spinning ? undefined : data?.nextFollowUp;
+  const taskListId = task && (sel?.followUpListId ?? task.listId);
+  const taskList = data?.lists.find(l => l.id === taskListId);
+  const otherTask = task ? undefined : data?.followUps.find(f => !f.result);
+  const resume = (f: FollowUpTask) => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    select({ playerId: f.playerId, sessionId: f.sessionId });
+  };
 
-  // 自分の画面で止まったのを見届けたら、結果を少し見せてから、続けて行う抽選へ移る
-  const nextPath = nextTask && followUpPath(params.tournamentId, nextTask);
-  useEffect(() => {
-    if (!panelOpen || !nextPath || transitionMs === 0) return;
-    const timer = setTimeout(() => router.push(nextPath), FOLLOW_UP_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [panelOpen, nextPath, transitionMs, router]);
+  // 止まってから大会に反映されるまでは、次に回すものが決まらないので待つ
+  const current = data?.current;
+  const applying = Boolean(current && !current.applied && !spinning);
+  const applyLate = Boolean(applying && data && data.serverNow > current!.startedAt + current!.durationMs + APPLY_LATE_MS);
 
-  const spinBlocker = listCount === undefined
+  const taskBlocker = !taskList
+    ? '続けて回すルーレットを選んでください'
+    : taskList.count < WHEEL_MIN_ITEMS
+      ? `このリストは項目が${WHEEL_MIN_ITEMS}件以上ないため回せません`
+      : board && board.items.length > 0 && board.listId === taskList.id && board.excludedItemIds.length >= board.items.length
+        ? '止まれる項目がありません(リセットするか別のリストを選んでください)'
+        : null;
+  const spinBlocker = task ? taskBlocker : listCount === undefined
     ? 'リストを選んでください'
     : listCount < WHEEL_MIN_ITEMS
       ? `項目が${WHEEL_MIN_ITEMS}件以上必要です`
@@ -99,6 +105,36 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           : candidates === 0
             ? '止まれる項目がありません(リセットするか別のリストを選んでください)'
             : null;
+
+  const spin = () => {
+    if (applying) return apply();
+    const body = task
+      ? { listId: taskListId, followUp: { drawId: task.drawId, playerId: task.playerId, ruleId: task.ruleId } }
+      : { listId: sel?.listId, playerId: sel?.playerId, sessionId: sel?.sessionId };
+    call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify(body) }));
+  };
+  const redoFollowUp = async () => {
+    if (!shownSpin?.followUpFor || !shownItem) return;
+    if (!(await ask(`いまの結果「${shownItem.title}」を取り消して、回し直しますか？`, { okLabel: '回し直す' }))) return;
+    const { drawId, playerId, ruleId } = shownSpin.followUpFor;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify({ listId: shownSpin.listId, followUp: { drawId, playerId, ruleId }, redo: true }) }));
+  };
+  const spinDisabled = busy || spinning || (applying ? !applyLate : !!spinBlocker);
+  const spinLabel = spinning
+    ? '回転中...'
+    : applying
+      ? (applyLate ? '結果を反映する' : '反映しています...')
+      : task
+        ? `🎯 続けて「${taskList?.name ?? '?'}」を回す`
+        : playerName ? `🎡 ${playerName}さんの分を${allDone ? '追加で' : ''}回す` : '🎡 回す';
+  const spinColor = spinDisabled ? '#cbd5e1' : allDone && !task ? '#64748b' : task ? '#d97706' : '#dc2626';
+
+  // 盤面の上に出す、いまの状況
+  const activeRule = activeSpin?.followUpFor?.ruleName ?? (activeSpin ? undefined : task?.ruleName);
+  const status = spinning
+    ? '🎡 抽選中'
+    : holding ? '🎉 決まりました' : task ? '🎯 続けて抽選' : allDone ? '✅ 全員の抽選が終わりました' : '次に回す人';
 
   // 選ばれた項目(リセットするまで)をメンバーごとに
   const picksByPlayer = useMemo(() => {
@@ -121,56 +157,31 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
     <main className="page-main" style={{ maxWidth: '720px' }}>
       {dialog}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-        <h1 style={{ fontSize: 'clamp(1.4rem, 5vw, 1.8rem)', fontWeight: 'bold', color: '#1e293b' }}>🎡 ルーレット</h1>
+        <h1 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#1e293b' }}>🎡 ルーレット</h1>
         <Link href={`${tournament.archivePath}?tab=restriction`} style={{ fontSize: '0.8125rem', color: '#2563eb' }}>
           {data ? `${data.tournamentName}の縛りルール` : '縛りルール'} ▶
         </Link>
       </div>
-      <p style={{ fontSize: '0.8125rem', color: '#64748b', margin: '4px 0 16px', lineHeight: 1.7 }}>
-        操作している人が回すと、この画面にも同じように回って表示されます。止まった項目は、そのメンバーのその回の縛りルールになります。
-      </p>
+      {loadError && <p style={{ color: '#dc2626', fontSize: '0.875rem', margin: '4px 0' }}>{loadError}</p>}
 
-      {loadError && <p style={{ color: '#dc2626', fontSize: '0.875rem', marginBottom: '12px' }}>{loadError}</p>}
-
-      {/* いま回す対象 */}
-      <div style={{ ...card, marginBottom: '12px', display: 'flex', gap: '8px 16px', flexWrap: 'wrap', fontSize: '0.875rem', color: '#334155' }}>
-        <span>📋 {board?.listName ?? 'リスト未選択'}</span>
-        <span>📅 {sessionLabel ?? '回 未選択'}</span>
-        <span style={{ color: '#64748b' }}>{data?.avoidCrossDuplicate ? 'メンバー間の重複なし' : 'メンバー間の重複あり'}</span>
-      </div>
-
-      {/* 抽選中の人 */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginBottom: '8px' }}>
+      {/* いま回す人と、その結果。止まっても下の盤面やボタンが動かないように、高さをそろえておく */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', minHeight: '92px', margin: '4px 0' }}>
         {bannerName ? (
           <>
-            <PlayerIcon name={bannerName} layers={icons[bannerName]} size={72} />
+            <PlayerIcon name={bannerName} layers={icons[bannerName]} size={64} />
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: spinning ? '#dc2626' : '#64748b' }}>
-                {spinning ? '🎡 抽選中' : holding ? '🎉 決まりました' : allDone ? '✅ 全員の抽選が終わりました' : '次に回す人'}
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: spinning ? '#dc2626' : '#64748b' }}>
+                {status}{sessionLabel && ` ・ ${sessionLabel}`}
               </div>
-              <div style={{ fontSize: 'clamp(1.375rem, 6vw, 1.875rem)', fontWeight: 800, color: '#1e293b', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{bannerName}</div>
+              <div style={{ fontSize: '1.375rem', fontWeight: 800, color: '#1e293b', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{bannerName}</div>
+              <div style={{ fontSize: '0.875rem', fontWeight: 700, color: '#b45309', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                {activeRule && `${activeRule} → `}
+                {holding && shownItem ? <span style={{ background: '#fef08a', borderRadius: '6px', padding: '1px 8px', color: '#854d0e', fontSize: '1rem' }}>{shownItem.title}</span> : `📋 ${board?.listName ?? 'リスト未選択'}`}
+              </div>
             </div>
           </>
         ) : <span style={{ color: '#94a3b8', fontSize: '0.9375rem' }}>👤 メンバー未選択</span>}
       </div>
-
-      {/* 順番 */}
-      {data && data.players.length > 1 && (
-        <ol aria-label="抽選する順番" style={{ listStyle: 'none', padding: 0, margin: '0 0 12px', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px' }}>
-          {data.players.map((p, i) => {
-            const current = p.id === bannerId;
-            return (
-              <li key={p.id} aria-current={current || undefined} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px 4px 5px', borderRadius: '999px', fontSize: '0.8125rem', color: '#1e293b', background: current ? '#fef9c3' : '#fff', border: `1px solid ${current ? '#eab308' : '#e2e8f0'}`, fontWeight: current ? 800 : 400 }}>
-                <PlayerIcon name={p.name} layers={icons[p.name]} size={24} />
-                <span>{i + 1}. {p.name}</span>
-                <span style={{ color: progress[p.id]?.done ? '#15803d' : '#64748b', fontSize: '0.75rem' }}>{progressText(p.id)}</span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
-      <SoundToggle wheel={wheel} />
 
       <WheelSvg
         items={board?.items ?? []}
@@ -184,9 +195,38 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         <p style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.875rem', marginTop: '8px' }}>このリストには項目がありません</p>
       )}
 
+      {/* 回すボタン。盤面のすぐ下に置き、続けて行う抽選もここから回す */}
+      {panelOpen && data && (
+        <div style={{ maxWidth: '440px', margin: '10px auto 0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {task && !holding && (!task.listId || !taskList) && (
+            <select aria-label="続けて回すルーレット" value={taskList?.id ?? ''} disabled={busy} onChange={e => select({ followUpListId: e.target.value })} style={selectStyle}>
+              <option value="">続けて回すルーレットを選んでください</option>
+              {data.lists.map(l => <option key={l.id} value={l.id}>{l.name}({l.count}件)</option>)}
+            </select>
+          )}
+          <button
+            type="button"
+            disabled={spinDisabled}
+            onClick={spin}
+            style={{
+              width: '100%', minHeight: '56px', padding: '8px 12px', borderRadius: '12px', border: 'none', fontSize: '1.125rem', fontWeight: 800, fontFamily: 'inherit',
+              background: spinColor, color: '#fff', cursor: spinDisabled ? 'not-allowed' : 'pointer', overflowWrap: 'anywhere',
+            }}
+          >
+            {spinLabel}
+          </button>
+          {spinBlocker && !spinning && !applying && <p style={{ fontSize: '0.8125rem', color: '#b45309', textAlign: 'center' }}>{spinBlocker}</p>}
+          {error && <p role="alert" style={{ fontSize: '0.875rem', color: '#dc2626', textAlign: 'center' }}>{error}</p>}
+          {otherTask && !spinning && !applying && (
+            <button type="button" disabled={busy} onClick={() => resume(otherTask)} style={{ minHeight: '40px', padding: '8px 12px', borderRadius: '8px', background: '#fff7ed', border: '1px solid #fdba74', color: '#9a3412', fontSize: '0.8125rem', fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+              🎯 {otherTask.playerName}さん({otherTask.sessionLabel})の「{otherTask.ruleName}」の続きが残っています
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 結果 */}
-      <div style={{ minHeight: '24px', margin: '16px 0' }} aria-live="polite">
-        {spinning && <p style={{ textAlign: 'center', fontWeight: 700, color: '#475569' }}>回転中...</p>}
+      <div style={{ margin: '12px 0 16px' }} aria-live="polite">
         {!spinning && shownSpin && shownItem && (() => {
           const { bg, text } = segmentColors(shownItem, shownIndex);
           const plain = bg === '#ffffff' || bg === '#e2e8f0';
@@ -208,36 +248,45 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               <p style={{ fontSize: '0.75rem', color: '#15803d', marginTop: '10px' }}>
                 {shownSpin.applied || data?.current?.applied ? `✓ ${shownSpin.playerName}さんの${shownSpin.sessionLabel}の縛りルールに${shownSpin.followUpFor ? '反映' : '追加'}しました` : '縛りルールに追加しています...'}
               </p>
-              {nextTask && (
-                <p style={{ fontSize: '0.9375rem', fontWeight: 700, color: '#b45309', marginTop: '10px' }}>
-                  🎯 この縛りは、続けて抽選します
-                  {panelOpen && nextPath && <Link href={nextPath} style={{ display: 'block', marginTop: '6px', color: '#2563eb' }}>続けて抽選へ ▶</Link>}
-                </p>
-              )}
-              {holding && !nextTask && playerName && sel?.playerId !== shownSpin.playerId && (
-                <p style={{ fontSize: '0.875rem', fontWeight: 700, color: '#1d4ed8', marginTop: '10px' }}>次は{playerName}さんです</p>
+              {panelOpen && shownSpin.followUpFor && !applying && (
+                <button type="button" disabled={busy} onClick={redoFollowUp} style={{ marginTop: '8px', background: 'none', border: 'none', color: '#64748b', fontSize: '0.8125rem', textDecoration: 'underline', fontFamily: 'inherit', cursor: 'pointer', padding: '6px' }}>
+                  🔄 この結果を取り消して回し直す
+                </button>
               )}
             </div>
           );
         })()}
       </div>
 
+      {/* 順番 */}
+      {data && data.players.length > 1 && (
+        <ol aria-label="抽選する順番" style={{ listStyle: 'none', padding: 0, margin: '0 0 12px', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px' }}>
+          {data.players.map((p, i) => {
+            const current = p.id === bannerId;
+            return (
+              <li key={p.id} aria-current={current || undefined} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px 4px 5px', borderRadius: '999px', fontSize: '0.8125rem', color: '#1e293b', background: current ? '#fef9c3' : '#fff', border: `1px solid ${current ? '#eab308' : '#e2e8f0'}`, fontWeight: current ? 800 : 400 }}>
+                <PlayerIcon name={p.name} layers={icons[p.name]} size={24} />
+                <span>{i + 1}. {p.name}</span>
+                <span style={{ color: progress[p.id]?.done ? '#15803d' : '#64748b', fontSize: '0.75rem' }}>{progressText(p.id)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      <SoundToggle wheel={wheel} />
+
       {/* 操作パネル */}
       <div style={{ marginBottom: '16px' }}><OperatorPanelButton open={panelOpen} onChange={setPanelOpen} /></div>
       {panelOpen && data && (
         <div style={{ ...card, marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>操作パネル</h2>
+            <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>設定</h2>
             <span style={{ display: 'flex', gap: '4px 14px', flexWrap: 'wrap', justifyContent: 'flex-end', fontSize: '0.8125rem' }}>
               <Link href={`/tournament/admin/${tournament.id}`} style={{ color: '#2563eb' }}>⚙️ 大会の管理画面 ▶</Link>
               <Link href="/tournament/admin/wheel-lists" style={{ color: '#2563eb' }}>📋 リストを編集 ▶</Link>
             </span>
           </div>
-          {pendingCount > 0 && (
-            <Link href={followUpPath(params.tournamentId)} style={{ padding: '10px 12px', borderRadius: '8px', background: '#fff7ed', border: '1px solid #fdba74', color: '#9a3412', fontSize: '0.875rem', fontWeight: 700 }}>
-              🎯 続けて行う抽選が{pendingCount}件残っています ▶
-            </Link>
-          )}
           <div>
             <label htmlFor="w-list" style={labelStyle}>リスト</label>
             <select id="w-list" value={sel?.listId ?? ''} disabled={busy || spinning} onChange={e => select({ listId: e.target.value })} style={selectStyle}>
@@ -245,6 +294,15 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               {data.lists.map(l => <option key={l.id} value={l.id}>{l.name}({l.count}件)</option>)}
             </select>
           </div>
+          {task && (
+            <div>
+              <label htmlFor="w-follow" style={labelStyle}>「{task.ruleName}」の続きで回すリスト</label>
+              <select id="w-follow" value={taskList?.id ?? ''} disabled={busy || spinning} onChange={e => select({ followUpListId: e.target.value })} style={selectStyle}>
+                {!taskList && <option value="">選んでください</option>}
+                {data.lists.map(l => <option key={l.id} value={l.id}>{l.name}({l.count}件)</option>)}
+              </select>
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             <div>
               <label htmlFor="w-player" style={labelStyle}>メンバー</label>
@@ -315,20 +373,6 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
             {spins === 0 && data.notifyEach && <span style={{ color: '#b45309' }}>回数を決めていないと、自動では通知されません。</span>}
             メンションするには、<Link href="/tournament/admin/members" style={{ color: '#2563eb' }}>メンバー設定</Link>で Discord のユーザーID を登録してください。
           </p>
-
-          <button
-            type="button"
-            disabled={busy || spinning || !!spinBlocker}
-            onClick={() => call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify({ listId: sel?.listId, playerId: sel?.playerId, sessionId: sel?.sessionId }) }))}
-            style={{
-              minHeight: '52px', borderRadius: '12px', border: 'none', fontSize: '1.125rem', fontWeight: 800, fontFamily: 'inherit',
-              background: busy || spinning || spinBlocker ? '#cbd5e1' : '#dc2626', color: '#fff', cursor: busy || spinning || spinBlocker ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {spinning ? '回転中...' : playerName ? `🎡 ${playerName}さんの分を回す` : '🎡 回す'}
-          </button>
-          {spinBlocker && !spinning && <p style={{ fontSize: '0.8125rem', color: '#b45309', marginTop: '-4px' }}>{spinBlocker}</p>}
-          {error && <p style={{ fontSize: '0.875rem', color: '#dc2626' }}>{error}</p>}
         </div>
       )}
 
@@ -386,6 +430,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           disabled={busy || spinning}
           reloadKey={`${data.version}:${holding}`}
           ask={ask}
+          onResume={resume}
           onChanged={cleared => {
             call(() => adminFetch<PublicWheel>(base)).then(() => cleared && setShownSpin(null));
           }}
