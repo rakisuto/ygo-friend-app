@@ -80,10 +80,11 @@ export default function RouletteAdminPage() {
       setRules(ruleList);
       setSeason(s ?? null);
       const activeIds = new Set(ruleList.filter(x => !x.archived).map(x => x.id));
-      // 初回(まだ設定が無い)は、全員・全ルールを選んだ状態から始める
-      if (r.version === 0 && s) {
+      // 対象が決まっていないとき(初回・大会データの初期化のあと)は、全員を選んだ状態から始める。ルールも未設定なら全部選ぶ
+      if (r.settings.targetPlayerIds.length === 0 && s) {
+        const ruleIds = r.settings.ruleIds.filter(id => activeIds.has(id));
         setRoulette(r);
-        setSettings({ ...r.settings, targetPlayerIds: s.players.map(p => p.id), ruleIds: Array.from(activeIds) });
+        setSettings({ ...r.settings, targetPlayerIds: s.players.map(p => p.id), ruleIds: ruleIds.length ? ruleIds : Array.from(activeIds) });
       } else {
         applyRoulette(r, activeIds);
       }
