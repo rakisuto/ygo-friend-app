@@ -18,6 +18,7 @@ export async function POST() {
       await saveWheel({
         ...emptyWheel(t.id),
         avoidCrossDuplicate: wheel.avoidCrossDuplicate,
+        spinsPerPlayer: wheel.spinsPerPlayer,
         selection: { updatedAt: Date.now() },
         version: wheel.version,
       });
@@ -25,6 +26,7 @@ export async function POST() {
         const roulette = await getRoulette(t.id);
         await saveRoulette({
           ...emptyRoulette(t.id),
+          notifyEach: roulette.notifyEach,
           settings: { ...roulette.settings, targetPlayerIds: [] },
           version: roulette.version,
         });

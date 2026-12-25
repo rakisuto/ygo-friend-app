@@ -9,7 +9,12 @@ import type { Draw, ExcludePrevious, RestrictionRule, RouletteSettings, Tourname
 import { EXCLUDE_PREVIOUS_LABELS, MAX_RULES_PER_PLAYER, MIN_POOL_RULES } from '@/lib/roulette/draw';
 import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { findRouletteTournament } from '@/lib/tournament/registry';
+import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
+import PlayerOrder from '@/app/components/PlayerOrder';
 import { Button, Card, inputStyle, Message, adminFetch } from '../../_components/admin-ui';
+
+/** 発表してから Discord に通知するまでの時間(見ている人の画面の演出より先に結果が届かないように) */
+const NOTIFY_DELAY_MS = 8000;
 
 const sectionTitle: React.CSSProperties = { fontSize: '1rem', fontWeight: 700, color: '#1e293b', marginBottom: '12px' };
 const fieldLabel: React.CSSProperties = { fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '6px', display: 'block' };
@@ -48,6 +53,7 @@ export default function RouletteAdminPage() {
   const { tournamentId } = useParams<{ tournamentId: string }>();
   const tournament = findRouletteTournament(tournamentId);
   const router = useRouter();
+  const icons = usePlayerIcons();
 
   const [roulette, setRoulette] = useState<TournamentRoulette | null>(null);
   const [season, setSeason] = useState<Season | null | undefined>(undefined);
@@ -156,11 +162,28 @@ export default function RouletteAdminPage() {
 
   const pendingOf = (draw: Draw) => followUpTasks([draw], sessions).filter(x => !x.result);
 
+  /** 1人ずつの結果を Discord に通知する。画面を移っていても送る */
+  const notify = async (drawId: string, playerIds: string[], force = false) => {
+    const { sent, roulette: latestRoulette } = await adminFetch<{ sent: number; roulette: TournamentRoulette }>(`${base}/draws/${drawId}/notify`, { method: 'POST', body: JSON.stringify({ playerIds, force }) });
+    // 編集中の設定を消さないように、抽選の履歴だけを新しくする
+    setRoulette(prev => (prev && latestRoulette.version > prev.version ? latestRoulette : prev));
+    return sent;
+  };
+  const notifyLater = (drawId: string, playerIds: string[]) => {
+    if (roulette.notifyEach === false || playerIds.length === 0) return;
+    setTimeout(() => {
+      notify(drawId, playerIds)
+        .then(sent => sent > 0 && setNotice('Discord に通知しました'))
+        .catch(e => setError(`Discord に通知できませんでした: ${e instanceof Error ? e.message : String(e)}`));
+    }, NOTIFY_DELAY_MS);
+  };
+
   /** 発表する。発表した人に「続けて抽選」の縛りがあれば、そのままその抽選へ移る */
   const reveal = async (draw: Draw, action: 'revealNext' | 'revealAll', successText: string) => {
     const next = await drawAction(draw, { action }, successText);
     const before = pendingOf(draw).length;
     const updated = next?.draws.find(d => d.id === draw.id);
+    if (updated) notifyLater(draw.id, updated.assignments.slice(draw.revealedCount, updated.revealedCount).map(a => a.playerId));
     const task = updated && pendingOf(updated)[before];
     if (task) router.push(followUpPath(tournament.id, task));
   };
@@ -215,6 +238,20 @@ export default function RouletteAdminPage() {
                     <p style={{ fontSize: '0.75rem', color: '#d97706', marginTop: '6px' }}>シーズンの再生成などで見つからなくなったプレイヤーが含まれています。選び直して保存してください。</p>
                   )}
                 </div>
+
+                {settings.targetPlayerIds.length > 1 && (
+                  <div>
+                    <span style={fieldLabel}>抽選(発表)する順番</span>
+                    <div style={{ maxWidth: '420px' }}>
+                      <PlayerOrder
+                        players={settings.targetPlayerIds.flatMap(id => players.find(p => p.id === id) ?? [])}
+                        icons={icons}
+                        disabled={busy}
+                        onChange={ids => setSettings({ ...settings, targetPlayerIds: ids })}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label style={fieldLabel} htmlFor="rules-per-player">1人あたりの付与数</label>
@@ -280,6 +317,31 @@ export default function RouletteAdminPage() {
                       </div>
                     </>
                   )}
+                </div>
+
+                <div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.875rem', color: '#1e293b', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={roulette.notifyEach !== false}
+                      disabled={busy}
+                      onChange={async e => {
+                        const notifyEach = e.target.checked;
+                        setError('');
+                        try {
+                          setRoulette(await adminFetch<TournamentRoulette>(base, { method: 'PATCH', body: JSON.stringify({ notifyEach }) }));
+                          setNotice(notifyEach ? '1人の抽選が終わるたびに通知します' : '1人ずつの通知をオフにしました');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : String(err));
+                        }
+                      }}
+                      style={{ width: '18px', height: '18px' }}
+                    />
+                    📢 1人の抽選が終わるたびに Discord に通知する
+                  </label>
+                  <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px', lineHeight: 1.6 }}>
+                    切り替えるとすぐに保存されます(「ルーレット」と共通)。発表の約{NOTIFY_DELAY_MS / 1000}秒後に送るので、それまでこのタブを閉じないでください。メンションの登録は<Link href="/tournament/admin/members" style={{ color: '#2563eb' }}>メンバー設定</Link>で行います。
+                  </p>
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -370,8 +432,9 @@ export default function RouletteAdminPage() {
                       const revealed = i < draw.revealedCount;
                       return (
                         <div key={a.playerId} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '8px', background: revealed ? '#f8fafc' : '#fffbeb', border: `1px solid ${revealed ? '#e2e8f0' : '#fde68a'}`, flexWrap: 'wrap' }}>
+                          <PlayerIcon name={a.playerName} layers={icons[a.playerName]} size={32} />
                           <span style={{ fontWeight: 700, color: '#1e293b', minWidth: '90px' }}>
-                            {a.playerName}
+                            {!isWheel && `${i + 1}. `}{a.playerName}
                             {!revealed && <span style={{ display: 'block', fontSize: '0.6875rem', color: '#b45309' }}>{i === draw.revealedCount ? '次に発表' : '未発表'}</span>}
                           </span>
                           <span style={{ flex: 1, minWidth: '160px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -382,6 +445,28 @@ export default function RouletteAdminPage() {
                               </span>
                             ))}
                           </span>
+                          {revealed && (
+                            <Button
+                              variant="ghost"
+                              disabled={busy}
+                              style={{ padding: '4px 8px', minHeight: '32px', fontSize: '0.75rem' }}
+                              onClick={async () => {
+                                if (!confirm(`${a.playerName}さんの結果を Discord に${draw.notified?.[a.playerId] !== undefined ? 'もう一度' : ''}通知しますか？`)) return;
+                                setBusy(true);
+                                setError('');
+                                try {
+                                  await notify(draw.id, [a.playerId], true);
+                                  setNotice('Discord に通知しました');
+                                } catch (e) {
+                                  setError(e instanceof Error ? e.message : String(e));
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                            >
+                              {draw.notified?.[a.playerId] !== undefined ? '📨 通知済み' : '📢 通知する'}
+                            </Button>
+                          )}
                           {isLatest && (
                             <Button
                               variant="ghost"
@@ -389,7 +474,8 @@ export default function RouletteAdminPage() {
                               style={{ padding: '4px 8px', minHeight: '32px', fontSize: '0.75rem' }}
                               onClick={() => {
                                 if (!confirm(`${a.playerName}さんの縛りだけを引き直しますか？`)) return;
-                                drawAction(draw, { action: 'redrawPlayer', playerId: a.playerId }, `${a.playerName}さんを引き直しました`);
+                                drawAction(draw, { action: 'redrawPlayer', playerId: a.playerId }, `${a.playerName}さんを引き直しました`)
+                                  .then(r => r && revealed && notifyLater(draw.id, [a.playerId]));
                               }}
                             >
                               🔄 引き直す

@@ -46,10 +46,14 @@ export interface FollowUpTask {
   result?: FollowUpResult;
 }
 
-/** ルールを提出するメンバー(管理画面で登録する) */
+/** メンバー(全大会共通。管理画面で登録する)。大会の参加者とは名前で結び付ける */
 export interface Member {
   id: string;
   name: string;
+  /** アイコンにする画像ライブラリの画像 */
+  iconId?: string;
+  /** Discord のユーザーID(数字)。通知でメンションするために使う */
+  discordId?: string;
   createdAt: string;
 }
 
@@ -122,6 +126,8 @@ export interface Draw {
   /** 抽選した時点のルールの内容(マスタを編集・削除しても表示が変わらないように) */
   ruleSnapshots: Record<string, RuleSnapshot>;
   announcedAt?: string;
+  /** 1人ずつの Discord 通知を送った人と、そのときの内容の控え(playerId ごと) */
+  notified?: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 }
@@ -132,12 +138,14 @@ export interface TournamentRoulette {
   settings: RouletteSettings;
   /** 抽選の履歴(古い順) */
   draws: Draw[];
+  /** 1人の抽選が終わるたびに Discord に通知するか(未設定なら通知する) */
+  notifyEach?: boolean;
   version: number;
   updatedAt: string;
 }
 
 /** 公開用の抽選(まだ発表していない人の結果を含まない) */
-export interface PublicDraw extends Omit<Draw, 'assignments' | 'settingsSnapshot'> {
+export interface PublicDraw extends Omit<Draw, 'assignments' | 'settingsSnapshot' | 'notified'> {
   /** 発表済みの人だけ */
   assignments: Assignment[];
   /** 抽選対象の人数(未発表の人を含む) */

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomInt } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { getRoulette, getRules, getSeason, withLock } from '@/lib/roulette/store';
+import { notifyAfterSpin } from '@/lib/roulette/notify';
 import { ruleOfItem, followUpTasks, sameTask } from '@/lib/roulette/followup';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import { getWheel, getWheelLists, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
@@ -26,11 +27,14 @@ export async function POST(req: NextRequest, { params }: Params) {
     const items = boardItems(list.items);
     if (items.length < WHEEL_MIN_ITEMS) throw new RouletteError(`項目が${WHEEL_MIN_ITEMS}件以上あるリストを選んでください`);
 
+    let applied: WheelSpin | undefined;
     const saved = await withLock(WHEEL_LOCK(t.id), async () => {
       let state = await getWheel(t.id);
       if (state.current && !spinFinished(state.current)) throw new RouletteError('まだ回っています。止まってから回してください', 409);
       // 前の結果をまだ大会に反映していなければ、先に反映する
+      const before = state;
       state = await applySpin(t, state);
+      if (state !== before) applied = state.current;
 
       let player: { id: string; name: string } | undefined;
       let session: { id: string; label: string } | undefined;
@@ -92,7 +96,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         }],
       });
     });
-    return NextResponse.json(await toPublicWheel(t, saved));
+    const notifyError = applied && (await notifyAfterSpin(t, applied, req.nextUrl.origin));
+    return NextResponse.json({ ...(await toPublicWheel(t, saved)), notifyError });
   } catch (e) {
     return rouletteErrorResponse(e);
   }

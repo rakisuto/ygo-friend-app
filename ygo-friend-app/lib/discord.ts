@@ -17,7 +17,8 @@ function isAllowedUrl(url: string): boolean {
 
 export type DiscordResult = { ok: true } | { ok: false; error: string };
 
-export async function postToDiscord(content: string): Promise<DiscordResult> {
+/** mentionIds のユーザーにだけ通知が飛ぶ(本文に <@ID> と書いた人のうち、ここに入れた人だけ) */
+export async function postToDiscord(content: string, mentionIds: string[] = []): Promise<DiscordResult> {
   const url = webhookUrl();
   if (!url) return { ok: false, error: 'Discord の Webhook URL が設定されていません' };
   if (!isAllowedUrl(url)) return { ok: false, error: 'Discord の Webhook URL の形式が正しくありません' };
@@ -27,8 +28,9 @@ export async function postToDiscord(content: string): Promise<DiscordResult> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // 名前などに含まれる @everyone や @ユーザー で誰かに通知が飛ばないようにする
-      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+      body: JSON.stringify({ content, allowed_mentions: { parse: [], users: Array.from(new Set(mentionIds)) } }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return { ok: false, error: `Discord への投稿に失敗しました (HTTP ${res.status})` };
     return { ok: true };

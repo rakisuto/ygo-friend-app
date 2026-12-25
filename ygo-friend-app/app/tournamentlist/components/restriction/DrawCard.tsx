@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Assignment, PublicDraw } from '@/lib/roulette/types';
 import { groupByTeam, type TeamSource } from '@/lib/tournament/team';
 import { glass, RuleChip, TeamHeading } from './shared';
+import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
 import SpinningReel from './SpinningReel';
 
 function prefersReducedMotion(): boolean {
@@ -55,6 +56,7 @@ export default function DrawCard({
   sessionText?: string;
   highlight?: boolean;
 }) {
+  const icons = usePlayerIcons();
   const animating = useNewlyRevealed(draw);
   const [finished, setFinished] = useState<Set<string>>(new Set());
   const poolNames = Object.values(draw.ruleSnapshots).map(r => r.name);
@@ -110,7 +112,8 @@ export default function DrawCard({
                 border: mine ? '1px solid rgba(96,165,250,0.6)' : '1px solid rgba(255,255,255,0.08)',
               }}
             >
-              <div style={{ fontSize: '0.875rem', fontWeight: 700, color: mine ? '#bfdbfe' : '#e2e8f0', marginBottom: '8px', overflowWrap: 'anywhere' }}>
+              <div style={{ fontSize: '0.875rem', fontWeight: 700, color: mine ? '#bfdbfe' : '#e2e8f0', marginBottom: '8px', overflowWrap: 'anywhere', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <PlayerIcon name={a.playerName} layers={icons[a.playerName]} size={36} />
                 {a.playerName}{mine && <span style={{ fontSize: '0.7rem', marginLeft: '6px', color: '#93c5fd' }}>(あなた)</span>}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -140,7 +143,8 @@ export default function DrawCard({
               background: 'rgba(255,255,255,0.02)', border: '1px dashed rgba(255,255,255,0.18)',
             }}
           >
-            <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'rgba(226,232,240,0.75)', marginBottom: '8px', overflowWrap: 'anywhere' }}>
+            <div style={{ fontSize: '0.875rem', fontWeight: 700, color: 'rgba(226,232,240,0.75)', marginBottom: '8px', overflowWrap: 'anywhere', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <PlayerIcon name={name} layers={icons[name]} size={36} />
               {name}
               {i === 0 && <span style={{ fontSize: '0.7rem', marginLeft: '6px', color: '#fca5a5' }}>次の発表</span>}
             </div>

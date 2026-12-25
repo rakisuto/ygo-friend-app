@@ -2,16 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { findRouletteTournament } from '@/lib/tournament/registry';
 import { boardItems, excludedFor, WHEEL_MIN_ITEMS } from '@/lib/wheel/logic';
 import { sameTask } from '@/lib/roulette/followup';
 import type { FollowUpTask } from '@/lib/roulette/types';
 import type { PublicWheel, WheelList } from '@/lib/wheel/types';
 import { adminFetch, Button, Card, inputStyle, Message } from '@/app/tournament/admin/_components/admin-ui';
+import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
 import LinkText from '@/app/components/LinkText';
 import WheelSvg from '../../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../../_components/useWheel';
+
+/** 結果を見せてから、次の抽選や元の画面へ自動で移るまでの時間 */
+const AUTO_NEXT_MS = 6000;
 
 type TaskRef = Pick<FollowUpTask, 'drawId' | 'playerId' | 'ruleId'>;
 const refOf = ({ drawId, playerId, ruleId }: TaskRef): TaskRef => ({ drawId, playerId, ruleId });
@@ -23,6 +27,10 @@ const refOf = ({ drawId, playerId, ruleId }: TaskRef): TaskRef => ({ drawId, pla
 export default function FollowUpPage({ params }: { params: { tournamentId: string } }) {
   const tournament = findRouletteTournament(params.tournamentId);
   const query = useSearchParams();
+  const router = useRouter();
+  const icons = usePlayerIcons();
+  /** 自動で移らず、この画面にとどまる */
+  const [stay, setStay] = useState(false);
   const wheel = useWheel(params.tournamentId, true);
   const { base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, busy, error, call } = wheel;
   const [lists, setLists] = useState<WheelList[] | null>(null);
@@ -36,8 +44,6 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
   useEffect(() => {
     fetch('/api/wheel/lists', { cache: 'no-store' }).then(r => r.json()).then(l => setLists(Array.isArray(l) ? l : [])).catch(() => setLists([]));
   }, []);
-
-  if (!tournament) return <main className="page-main"><p>ルーレットが紐付いていない大会です。</p></main>;
 
   const tasks = data?.followUps ?? [];
   // 選んだ抽選がなければ(直接開いたときや、引き直しで消えたとき)、まだ終わっていない最初のもの
@@ -77,8 +83,21 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
     call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify({ listId: list.id, followUp: refOf(task), redo: Boolean(task.result) }) }));
   };
 
-  const backHref = task && !task.fromWheel ? `/tournament/admin/roulette/${tournament.id}` : `/wheel/${tournament.id}`;
+  const backHref = task && !task.fromWheel ? `/tournament/admin/roulette/${params.tournamentId}` : `/wheel/${params.tournamentId}`;
   const backLabel = task && !task.fromWheel ? '縛りルール抽選に戻る' : 'ルーレットに戻る';
+
+  // 自分の画面で止まったのを見届けたら、同じ人の残り(まとめて発表したときは同じ抽選の残り)か、元の画面へ移る
+  const autoNext = task && others.find(t => t.drawId === task.drawId && (!task.fromWheel || t.playerId === task.playerId));
+  const autoReady = Boolean(result && shown && transitionMs > 0 && !stay && !error);
+  const autoKey = autoReady ? `${spin?.id}:${autoNext ? `${autoNext.playerId}:${autoNext.ruleId}` : 'back'}` : '';
+  useEffect(() => {
+    if (!autoKey) return;
+    const timer = setTimeout(() => (autoNext ? selectTask(autoNext) : router.push(backHref)), AUTO_NEXT_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoKey]);
+
+  if (!tournament) return <main className="page-main"><p>ルーレットが紐付いていない大会です。</p></main>;
 
   return (
     <main className="page-main" style={{ maxWidth: '720px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -95,7 +114,10 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
       ) : (
         <>
           <Card style={{ borderLeft: '6px solid #f59e0b' }}>
-            <div style={{ fontSize: '0.875rem', color: '#475569' }}><b style={{ fontSize: '1.125rem', color: '#1e293b' }}>{task.playerName}</b>さん・{task.sessionLabel}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.875rem', color: '#475569' }}>
+              <PlayerIcon name={task.playerName} layers={icons[task.playerName]} size={60} />
+              <span><b style={{ fontSize: '1.375rem', color: '#1e293b', overflowWrap: 'anywhere' }}>{task.playerName}</b>さん・{task.sessionLabel}</span>
+            </div>
             <div style={{ fontSize: '1.0625rem', fontWeight: 800, color: '#1e293b', marginTop: '6px', overflowWrap: 'anywhere' }}>⛓️ {task.ruleName}</div>
             {task.ruleDescription && <p style={{ fontSize: '0.875rem', color: '#475569', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, marginTop: '4px' }}>{task.ruleDescription}</p>}
             <div aria-live="polite">
@@ -115,6 +137,13 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
             ) : (
               <Link href={backHref} style={{ display: 'block', textAlign: 'center', padding: '13px', borderRadius: '8px', background: '#2563eb', color: '#fff', fontWeight: 700, textDecoration: 'none' }}>{backLabel} ▶</Link>
             )
+          )}
+
+          {autoReady && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '0.8125rem', color: '#475569' }}>
+              <span>まもなく{autoNext ? '次の抽選' : '元の画面'}に移ります</span>
+              <Button variant="outline" onClick={() => setStay(true)}>この画面にとどまる</Button>
+            </div>
           )}
 
           <SoundToggle wheel={wheel} />

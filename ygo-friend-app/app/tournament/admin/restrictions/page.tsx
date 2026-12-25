@@ -6,7 +6,6 @@ import type { FollowUpSetting, Member, RestrictionRule } from '@/lib/roulette/ty
 import type { WheelList } from '@/lib/wheel/types';
 import { MAX_RULES, MIN_POOL_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
 import { Button, Card, inputStyle, Message, adminFetch } from '../_components/admin-ui';
-import { MemberSection } from './sections';
 
 
 function RuleForm({
@@ -290,7 +289,9 @@ export default function RestrictionRulesPage() {
           </Card>
         )}
 
-        <MemberSection members={members} adminFetch={adminFetch} run={run} />
+        <Card>
+          <Link href="/tournament/admin/members" style={{ fontSize: '0.9375rem', fontWeight: 700, color: '#2563eb' }}>👥 メンバーの登録・アイコン・Discord の設定 ▶</Link>
+        </Card>
       </div>
     </main>
   );

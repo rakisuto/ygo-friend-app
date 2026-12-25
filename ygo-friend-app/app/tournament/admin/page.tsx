@@ -43,13 +43,36 @@ export default function AdminIndexPage() {
       </div>
 
       <h2 style={{ fontSize: '1.125rem', fontWeight: 'bold', color: '#1e293b', margin: '32px 0 12px' }}>
+        👥 メンバー(全大会共通)
+      </h2>
+      <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 6px rgba(0,0,0,0.07)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '18px 20px', background: '#fff' }}>
+          <div>
+            <div style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b' }}>メンバー設定</div>
+            <div style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '2px' }}>名前・アイコン・Discord のメンションを登録します</div>
+          </div>
+          <Link
+            href="/tournament/admin/members"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0,
+              background: '#2563eb', color: '#fff', fontWeight: 600,
+              fontSize: '0.875rem', padding: '8px 18px', borderRadius: '8px',
+              textDecoration: 'none',
+            }}
+          >
+            設定へ ▶
+          </Link>
+        </div>
+      </div>
+
+      <h2 style={{ fontSize: '1.125rem', fontWeight: 'bold', color: '#1e293b', margin: '32px 0 12px' }}>
         🎰 縛りルール
       </h2>
       <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 6px rgba(0,0,0,0.07)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '18px 20px', background: '#fff' }}>
           <div>
             <div style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b' }}>縛りルール管理</div>
-            <div style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '2px' }}>ルールの整理(編集・削除)とメンバー登録をします</div>
+            <div style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '2px' }}>ルールの整理(編集・削除)と、続けて行う抽選の設定をします</div>
           </div>
           <Link
             href="/tournament/admin/restrictions"

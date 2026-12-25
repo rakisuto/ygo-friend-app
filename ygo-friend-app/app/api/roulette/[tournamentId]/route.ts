@@ -47,3 +47,16 @@ export async function PUT(req: NextRequest, { params }: Params) {
     return rouletteErrorResponse(e);
   }
 }
+
+// 1人の抽選が終わるたびに Discord に通知するかの切り替え
+export async function PATCH(req: NextRequest, { params }: Params) {
+  try {
+    const t = resolveTournament(params.tournamentId);
+    const { notifyEach } = await req.json();
+    if (typeof notifyEach !== 'boolean') throw new RouletteError('通知の設定が正しくありません');
+    const saved = await withLock(ROULETTE_LOCK(t.id), async () => saveRoulette({ ...(await getRoulette(t.id)), notifyEach }));
+    return NextResponse.json(saved);
+  } catch (e) {
+    return rouletteErrorResponse(e);
+  }
+}

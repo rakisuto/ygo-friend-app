@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { v4 as uuidv4 } from 'uuid';
 import { kv } from '@/lib/kv';
+import { DECK_IMAGE_LIBRARY_KEY } from '@/lib/tournament/deckImages';
 import type { DeckImageLibrary, DeckImageLayer, DeckImageMap } from '@/app/tournament/types';
 
-const LIBRARY_KEY = 'tournament:202607:deckImageLibrary';
+const LIBRARY_KEY = DECK_IMAGE_LIBRARY_KEY;
 const BINDINGS_KEY = 'tournament:202607:deckImages';
 
 export async function GET() {
