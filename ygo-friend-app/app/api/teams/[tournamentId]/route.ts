@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth';
 import { getSeason, withLock } from '@/lib/roulette/store';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
-import { applyTeamDraw, getPublicTeams, getTeamDraw, saveSeason, SEASON_LOCK } from '@/lib/team/server';
+import { applyTeamDraw, deleteTeamDrawPrep, getPublicTeams, getTeamDraw, saveSeason, SEASON_LOCK } from '@/lib/team/server';
 import { drawFinished } from '@/lib/team/amida';
 import { rebuildMatches, TEAM_KEYS, TEAM_NAME_MAX } from '@/lib/tournament/team';
 import type { Season, TeamKey } from '@/app/tournament/types';
@@ -58,6 +58,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       }
       const rebuilt = rebuildMatches(next);
       await saveSeason(t, rebuilt);
+      if (rebuilt.mode !== 'team') await deleteTeamDrawPrep(t.id);
       return rebuilt;
     });
     return NextResponse.json(season);

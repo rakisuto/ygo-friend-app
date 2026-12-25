@@ -8,7 +8,7 @@ import { drawFinished, teamOfStart, traceProgress } from '@/lib/team/amida';
 import type { AmidaStyle, PublicTeams } from '@/lib/team/types';
 import { usePinGate } from '@/app/tournament/admin/_components/admin-ui';
 import { playFanfare, playStart, playTick, unlockAudio } from '@/app/wheel/_components/sound';
-import AmidaSvg from '../_components/AmidaSvg';
+import AmidaSvg, { AmidaPrepSvg } from '../_components/AmidaSvg';
 
 const POLL_MS = 2000;
 /** 効果音のオン・オフは、ルーレットの設定と共通 */
@@ -88,13 +88,16 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draw?.id, running, soundOn]);
 
-  const shuffle = async () => {
-    if (!data) return;
-    if (isTeamBattle(data) && !confirm('チーム分けをやり直しますか？\nいまのチームは変わり、対戦カードも組み直されます。\n(入力済みの試合は消えません)')) return;
+  const start = () => {
+    if (data && isTeamBattle(data) && !confirm('スタートすると、いまのチームは変わり、対戦カードも組み直されます。\n(入力済みの試合は消えません)\nスタートしますか？')) return;
+    act({ action: 'start', style });
+  };
+
+  const act = async (body: Record<string, unknown>) => {
     setBusy(true);
     setError('');
     try {
-      receive(await adminFetch<PublicTeams>(`${base}/shuffle`, { method: 'POST', body: JSON.stringify({ style }) }));
+      receive(await adminFetch<PublicTeams>(`${base}/shuffle`, { method: 'POST', body: JSON.stringify(body) }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -105,6 +108,11 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
   if (!tournament) {
     return <main className="page-main"><p>チーム分けの対象になっていない大会です。</p></main>;
   }
+
+  const prep = data?.prep;
+  const nameOf = (id: string | null) => data?.players.find(p => p.id === id)?.name ?? null;
+  const waiting = prep && data ? data.players.filter(p => !prep.seats.includes(p.id)) : [];
+  const canPrepare = Boolean(data?.ready && data.mode === 'team' && !busy && !running);
 
   const elapsed = draw ? now - draw.startedAt : 0;
   // くじの途中は、着いた人から順に出す。それ以外は、大会のいまのチーム分けを出す
@@ -150,19 +158,26 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
           </div>
 
           <div style={{ ...card, marginBottom: '16px' }}>
-            {draw ? (
+            {prep ? (
+              <>
+                <AmidaPrepSvg names={prep.seats.map(nameOf)} />
+                <p aria-live="polite" style={{ textAlign: 'center', fontSize: '0.875rem', fontWeight: 700, color: '#475569', marginTop: '8px', overflowWrap: 'anywhere' }}>
+                  {waiting.length > 0 ? `線を選んでいます(まだの人: ${waiting.map(p => p.name).join('・')})` : '全員の線が決まりました。まもなくスタートします'}
+                </p>
+              </>
+            ) : draw ? (
               <AmidaSvg draw={draw} elapsedMs={elapsed} teamNames={data.teamNames} />
             ) : (
               <p style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.875rem', padding: '32px 0' }}>あみだくじはまだ行われていません。</p>
             )}
-            {changedAfterDraw && (
+            {!prep && changedAfterDraw && (
               <p style={{ fontSize: '0.75rem', color: '#b45309', textAlign: 'center', marginTop: '8px' }}>
                 くじのあとにチームが変更されています。いまのチームは下のとおりです。
               </p>
             )}
           </div>
 
-          <div aria-live="polite" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+          {!prep && <div aria-live="polite" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
             {TEAM_KEYS.map(team => {
               const c = TEAM_COLORS[team];
               const list = members.filter(p => p.team === team);
@@ -175,7 +190,7 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
                 </div>
               );
             })}
-          </div>
+          </div>}
         </>
       )}
 
@@ -197,6 +212,43 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
             <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>管理者の操作</h2>
             <Link href={`/tournament/admin/${tournament.id}`} style={{ fontSize: '0.8125rem', color: '#2563eb' }}>⚙️ 個人戦/チーム戦・手動のチーム分け ▶</Link>
           </div>
+          {!prep ? (
+            <>
+              <p style={{ fontSize: '0.8125rem', color: '#64748b', lineHeight: 1.7 }}>準備すると、だれがどの線にするかを選ぶ画面になります。まだ始まりません。</p>
+              <button
+                type="button"
+                disabled={!canPrepare}
+                onClick={() => act({ action: 'prepare' })}
+                style={{ minHeight: '52px', borderRadius: '12px', border: 'none', fontSize: '1.0625rem', fontWeight: 800, fontFamily: 'inherit', color: '#fff', background: canPrepare ? '#2563eb' : '#cbd5e1', cursor: canPrepare ? 'pointer' : 'not-allowed' }}
+              >
+                {running ? 'たどっています...' : '🪜 あみだくじを準備する'}
+              </button>
+            </>
+          ) : (
+          <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '8px' }}>
+            {prep.seats.map((id, seat) => (
+              <label key={seat} style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#374151' }}>
+                {seat + 1}番の線
+                <select
+                  value={id ?? ''}
+                  disabled={busy}
+                  onChange={e => act({ action: 'seat', seat, playerId: e.target.value || null })}
+                  style={{ display: 'block', width: '100%', minHeight: '44px', marginTop: '4px', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '1rem', fontFamily: 'inherit', background: '#fff', color: '#1e293b' }}
+                >
+                  <option value="">選んでください</option>
+                  {data.players.map(p => <option key={p.id} value={p.id}>{p.name}{p.id !== id && prep.seats.includes(p.id) ? `(いま${prep.seats.indexOf(p.id) + 1}番)` : ''}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {([['🎲 残りをランダムに選ぶ', 'fill', waiting.length === 0], ['準備をやめる', 'cancel', false]] as const).map(([label, action, off]) => (
+              <button key={action} type="button" disabled={busy || off} onClick={() => act({ action })} style={{ minHeight: '40px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontSize: '0.8125rem', fontWeight: 700, fontFamily: 'inherit', opacity: busy || off ? 0.5 : 1, cursor: busy || off ? 'default' : 'pointer' }}>
+                {label}
+              </button>
+            ))}
+          </div>
           <div role="radiogroup" aria-label="たどり方" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             {([['all', '全員一斉'], ['each', '1人ずつ']] as const).map(([key, label]) => (
               <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: '44px', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${style === key ? '#93c5fd' : '#e2e8f0'}`, background: style === key ? '#eff6ff' : '#fff', fontSize: '0.875rem', fontWeight: 600 }}>
@@ -207,15 +259,18 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
           </div>
           <button
             type="button"
-            disabled={busy || running || !data.ready || data.mode !== 'team'}
-            onClick={shuffle}
+            disabled={busy || waiting.length > 0}
+            onClick={start}
             style={{
               minHeight: '52px', borderRadius: '12px', border: 'none', fontSize: '1.125rem', fontWeight: 800, fontFamily: 'inherit', color: '#fff',
-              ...(busy || running || !data.ready || data.mode !== 'team' ? { background: '#cbd5e1', cursor: 'not-allowed' } : { background: '#dc2626', cursor: 'pointer' }),
+              ...(busy || waiting.length > 0 ? { background: '#cbd5e1', cursor: 'not-allowed' } : { background: '#dc2626', cursor: 'pointer' }),
             }}
           >
-            {running ? 'たどっています...' : '🪜 あみだくじを始める'}
+            ▶ スタート
           </button>
+          {waiting.length > 0 && <p style={{ fontSize: '0.8125rem', color: '#b45309' }}>全員の線を選ぶとスタートできます。</p>}
+          </>
+          )}
           {!data.ready && <p style={{ fontSize: '0.8125rem', color: '#b45309' }}>先に大会の管理画面でシーズンを作成してください。</p>}
           {error && <p style={{ fontSize: '0.875rem', color: '#dc2626' }}>{error}</p>}
         </div>

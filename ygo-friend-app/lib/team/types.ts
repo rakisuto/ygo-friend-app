@@ -26,6 +26,18 @@ export interface TeamDraw {
   applied: boolean;
 }
 
+/**
+ * 始める前のあみだくじ。だれがどの線にするかを選んでいる段階。
+ * 横棒とチームの並びは準備した時点で決めておき(線の選び方で結果が変わる)、始めるまで画面には送らない
+ */
+export interface TeamDrawPrep {
+  rows: number;
+  rungs: Rung[];
+  slots: TeamKey[];
+  /** 線ごとの人の ID(左から)。まだ選ばれていない線は null */
+  seats: (string | null)[];
+}
+
 /** チーム分けの画面に出す状態(誰でも見られる) */
 export interface PublicTeams {
   tournamentId: string;
@@ -36,6 +48,8 @@ export interface PublicTeams {
   teamNames: Record<TeamKey, string>;
   players: { id: string; name: string; team?: TeamKey }[];
   draw?: TeamDraw;
+  /** 準備中のくじ。あれば draw より優先して出す */
+  prep?: Pick<TeamDrawPrep, 'seats'>;
   /** サーバーの現在時刻(ミリ秒)。端末の時計に左右されずに経過時間を計算するため */
   serverNow: number;
 }

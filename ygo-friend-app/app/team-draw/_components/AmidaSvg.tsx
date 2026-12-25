@@ -29,6 +29,29 @@ function cutPath(points: { x: number; y: number }[], progress: number) {
   return out;
 }
 
+/** 始める前のあみだくじ。選ばれた人だけを線の上に出し、横棒とチームは隠しておく */
+export function AmidaPrepSvg({ names }: { names: (string | null)[] }) {
+  const n = names.length;
+  const rows = 12;
+  const px = (x: number) => COL_W / 2 + x * COL_W;
+  const bottom = TOP + ROW_H * rows;
+  return (
+    <svg viewBox={`0 0 ${COL_W * n} ${bottom + BOTTOM}`} style={{ width: '100%', maxWidth: `${Math.max(440, n * 120)}px`, display: 'block', margin: '0 auto' }} role="img" aria-label="準備中のあみだくじ">
+      {names.map((name, i) => (
+        <g key={i}>
+          <line x1={px(i)} y1={TOP} x2={px(i)} y2={bottom} stroke="#cbd5e1" strokeWidth={5} strokeLinecap="round" />
+          <rect x={px(i) - 46} y={10} width={92} height={32} rx={8} fill={name ? '#fff' : '#f8fafc'} stroke={name ? TRACE_COLORS[i % TRACE_COLORS.length] : '#cbd5e1'} strokeWidth={2.5} strokeDasharray={name ? undefined : '5 4'} />
+          <text x={px(i)} y={26} textAnchor="middle" dominantBaseline="central" fontSize={13} fontWeight={700} fill={name ? '#1e293b' : '#64748b'}>{name ? short(name, 6) : `${i + 1}番`}</text>
+          <rect x={px(i) - 44} y={bottom + 12} width={88} height={34} rx={8} fill="#f1f5f9" stroke="#cbd5e1" strokeWidth={2} />
+          <text x={px(i)} y={bottom + 29} textAnchor="middle" dominantBaseline="central" fontSize={16} fontWeight={800} fill="#64748b">？</text>
+        </g>
+      ))}
+      <rect x={14} y={TOP + ROW_H * 1.5} width={COL_W * n - 28} height={ROW_H * (rows - 3)} rx={12} fill="#334155" />
+      <text x={(COL_W * n) / 2} y={TOP + (ROW_H * rows) / 2} textAnchor="middle" dominantBaseline="central" fontSize={16} fontWeight={700} fill="#fff">スタートすると開きます</text>
+    </svg>
+  );
+}
+
 /** あみだくじ。elapsedMs(始まってからの時間)のところまでたどった状態で描く */
 export default function AmidaSvg({ draw, elapsedMs, teamNames }: { draw: TeamDraw; elapsedMs: number; teamNames: Record<TeamKey, string> }) {
   const n = draw.players.length;
