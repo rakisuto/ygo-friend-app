@@ -103,6 +103,8 @@ export interface WheelBoard {
 
 /** 公開用の状態(誰でも見られる) */
 export interface PublicWheel {
+  /** 管理画面で付けた大会名 */
+  tournamentName: string;
   tournamentId: string;
   avoidCrossDuplicate: boolean;
   selection: WheelSelection;

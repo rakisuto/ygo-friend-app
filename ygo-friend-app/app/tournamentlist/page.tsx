@@ -1,6 +1,12 @@
 import Link from 'next/link';
+import { getTournamentName } from '@/lib/roulette/store';
+import { ROULETTE_TOURNAMENTS } from '@/lib/tournament/registry';
 
-export default function TournamentListPage() {
+// 大会名の変更がすぐに出るように、開くたびに読み込む
+export const dynamic = 'force-dynamic';
+
+export default async function TournamentListPage() {
+  const nextName = await getTournamentName(ROULETTE_TOURNAMENTS[0]);
   return (
     <main className="page-main" style={{ maxWidth: '640px' }}>
       <div style={{ marginBottom: '1.5rem' }}>
@@ -25,8 +31,8 @@ export default function TournamentListPage() {
           <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '4px' }}>
             次回大会
           </div>
-          <div style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>
-            次回大会(仮)
+          <div style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b', overflowWrap: 'anywhere' }}>
+            {nextName}
           </div>
           <div style={{ fontSize: '0.8125rem', color: '#94a3b8', marginTop: '4px' }}>
             個人戦・チーム戦 / 縛りルール・大会結果・プレイヤー成績・総合成績

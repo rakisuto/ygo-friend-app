@@ -123,7 +123,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
         <h1 style={{ fontSize: 'clamp(1.4rem, 5vw, 1.8rem)', fontWeight: 'bold', color: '#1e293b' }}>🎡 ルーレット</h1>
         <Link href={`${tournament.archivePath}?tab=restriction`} style={{ fontSize: '0.8125rem', color: '#2563eb' }}>
-          {tournament.label}の縛りルール ▶
+          {data ? `${data.tournamentName}の縛りルール` : '縛りルール'} ▶
         </Link>
       </div>
       <p style={{ fontSize: '0.8125rem', color: '#64748b', margin: '4px 0 16px', lineHeight: 1.7 }}>
