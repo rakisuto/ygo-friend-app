@@ -1,6 +1,7 @@
 // ルーレット(円盤)の型。縛りルールの「自動抽選」とは別に、管理者がメンバーごとに1回ずつ回す
 
 import type { SeasonMode, TeamKey } from '@/app/tournament/types';
+import type { FollowUpSetting, FollowUpTask } from '@/lib/roulette/types';
 
 /** リストの1項目 */
 export interface WheelItem {
@@ -43,6 +44,10 @@ export interface WheelSpin {
   offset: number;
   /** 余分に回る回数 */
   turns: number;
+  /** 止まった項目が「続けて抽選」の付いた縛りなら、その設定 */
+  resultFollowUp?: FollowUpSetting;
+  /** 続けて行う抽選として回したとき、どの縛りの分か */
+  followUpFor?: Pick<FollowUpTask, 'drawId' | 'playerId' | 'ruleId' | 'ruleName'>;
   /** 大会の縛りルール(第N回)に反映したか */
   applied: boolean;
 }
@@ -57,6 +62,8 @@ export interface WheelPick {
   playerId: string;
   playerName: string;
   sessionLabel: string;
+  /** 続けて行う抽選なら、元の縛りの名前 */
+  ruleName?: string;
   at: string;
 }
 
@@ -95,6 +102,8 @@ export interface PublicWheel {
   picks: WheelPick[];
   current?: WheelSpin;
   board?: WheelBoard;
+  /** 続けて行う抽選(終わったものも含む) */
+  followUps: FollowUpTask[];
   lists: { id: string; name: string; count: number }[];
   players: { id: string; name: string; team?: TeamKey }[];
   mode?: SeasonMode;

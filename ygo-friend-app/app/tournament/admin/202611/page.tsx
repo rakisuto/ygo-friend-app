@@ -123,10 +123,6 @@ function Card({ children, style }: { children: React.ReactNode; style?: React.CS
 
 // ── Main page ────────────────────────────────────────────────────────────────
 export default function AdminPage() {
-  const [pin, setPin] = useState('');
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
-
   const [season, setSeason] = useState<Season | null | undefined>(undefined);
   const [mode, setMode] = useState<Mode>('view');
 
@@ -181,24 +177,11 @@ export default function AdminPage() {
       .catch(() => setDeckImageLibrary([]));
   }, []);
 
-  const handlePinSubmit = () => {
-    if (!pinInput.trim()) return;
-    setPin(pinInput.trim());
-    setPinError('');
-  };
-
-  const handleUnauthorized = () => {
-    setPinError('PINが正しくありません');
-    setPin('');
-    setPinInput('');
-  };
-
   const adminFetch = (url: string, options: RequestInit) =>
     fetch(url, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
-        'x-admin-pin': pin,
         ...((options.headers as Record<string, string>) ?? {}),
       },
     });
@@ -206,7 +189,6 @@ export default function AdminPage() {
   // 結果を保存してから Discord に投稿する。保存に失敗したときは投稿しない(古いデータでアナウンスしないため)。
   const handleAnnounce = async (sessionId: string, matches: Match[], matchNumber: number, kind: 'start' | 'result') => {
     const saveRes = await adminFetch(`/api/tournament/202611/session/${sessionId}`, { method: 'PATCH', body: JSON.stringify({ matches }) });
-    if (saveRes.status === 401) { handleUnauthorized(); throw new Error('PINが正しくありません'); }
     if (!saveRes.ok) throw new Error('保存に失敗したため、投稿していません');
     setSeason(prev => prev ? { ...prev, sessions: prev.sessions.map(s => s.id === sessionId ? { ...s, matches } : s) } : prev);
 
@@ -214,7 +196,6 @@ export default function AdminPage() {
       method: 'POST',
       body: JSON.stringify({ sessionId, matchNumber, kind }),
     });
-    if (res.status === 401) { handleUnauthorized(); throw new Error('PINが正しくありません'); }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(`結果は保存済み。投稿に失敗: ${body.error ?? res.status}`);
@@ -226,7 +207,6 @@ export default function AdminPage() {
       method: 'PATCH',
       body: JSON.stringify({ deckName, presetId }),
     });
-    if (res.status === 401) { handleUnauthorized(); return; }
     if (!res.ok) return;
     setDeckImages(prev => {
       const next = { ...prev };
@@ -240,7 +220,6 @@ export default function AdminPage() {
       method: 'POST',
       body: JSON.stringify({ label, layers }),
     });
-    if (res.status === 401) { handleUnauthorized(); return; }
     if (!res.ok) return;
     const preset = await res.json();
     setDeckImageLibrary(prev => [...prev, preset]);
@@ -258,7 +237,6 @@ export default function AdminPage() {
       // 先攻/後攻は当日のコイントスで決めるため、全試合「先攻未定」で生成する
       const newSeason = generateCoinTossSeason(playerNames.map(n => n.trim()), dates, seasonName.trim());
       const res = await adminFetch('/api/tournament/202611', { method: 'POST', body: JSON.stringify(newSeason) });
-      if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         setGenError(`保存に失敗しました: ${body.error ?? res.status}`);
@@ -276,14 +254,12 @@ export default function AdminPage() {
   const handleSessionSave = async (sessionId: string, matches: Match[]) => {
     const res = await adminFetch(`/api/tournament/202611/session/${sessionId}`, { method: 'PATCH', body: JSON.stringify({ matches }) });
     // 失敗は呼び出し元(試合表)に伝える。確定やアナウンスが「保存できていないのに成功」にならないようにする
-    if (res.status === 401) { handleUnauthorized(); throw new Error('PINが正しくありません'); }
     if (!res.ok) throw new Error('保存に失敗しました');
     setSeason(prev => prev ? { ...prev, sessions: prev.sessions.map(s => s.id === sessionId ? { ...s, matches } : s) } : prev);
   };
 
   const handleDateChange = async (sessionId: string, date: string) => {
     const res = await adminFetch(`/api/tournament/202611/session/${sessionId}`, { method: 'PATCH', body: JSON.stringify({ date }) });
-    if (res.status === 401) { handleUnauthorized(); return; }
     if (!res.ok) return;
     setSeason(prev => prev ? { ...prev, sessions: prev.sessions.map(s => s.id === sessionId ? { ...s, date } : s) } : prev);
   };
@@ -294,7 +270,6 @@ export default function AdminPage() {
     setAddingSession(true);
     try {
       const res = await adminFetch('/api/tournament/202611/session', { method: 'POST', body: JSON.stringify({ date: newSessionDate }) });
-      if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         setAddSessionError(`追加に失敗しました: ${body.error ?? res.status}`);
@@ -328,7 +303,6 @@ export default function AdminPage() {
         method: 'PATCH',
         body: JSON.stringify({ name: editSeasonName.trim(), players: updatedPlayers }),
       });
-      if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) { setInfoToast('error'); return; }
       setSeason(prev => prev ? { ...prev, name: editSeasonName.trim(), players: updatedPlayers } : prev);
       setInfoToast('saved');
@@ -342,7 +316,6 @@ export default function AdminPage() {
     setDescToast('saving');
     try {
       const res = await adminFetch('/api/tournament/202611', { method: 'PATCH', body: JSON.stringify({ description: description.trim() }) });
-      if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) { setDescToast('error'); return; }
       setSeason(prev => prev ? { ...prev, description: description.trim() } : prev);
       setDescToast('saved');
@@ -357,7 +330,6 @@ export default function AdminPage() {
     setDeleting(true);
     try {
       const res = await adminFetch('/api/tournament/202611', { method: 'DELETE' });
-      if (res.status === 401) { handleUnauthorized(); return; }
       if (!res.ok) return;
       setSeason(null);
       setMode('view');
@@ -372,38 +344,6 @@ export default function AdminPage() {
     return (
       <main style={{ maxWidth: '960px', margin: '0 auto', padding: '2rem 1.5rem' }}>
         <p style={{ color: '#94a3b8' }}>読み込み中...</p>
-      </main>
-    );
-  }
-
-  // ── PIN screen ──
-  if (!pin) {
-    return (
-      <main style={{ maxWidth: '400px', margin: '5rem auto 0', padding: '0 1.5rem' }}>
-        <Card>
-          <h1 style={{ fontSize: '1.375rem', fontWeight: 'bold', marginBottom: '1.5rem', color: '#1e293b' }}>
-            ⚙️ 管理者ページ
-          </h1>
-          {pinError && (
-            <div style={{ background: '#fee2e2', border: '1px solid #fecaca', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', color: '#dc2626', fontSize: '0.875rem' }}>
-              {pinError}
-            </div>
-          )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <input
-              type="password"
-              value={pinInput}
-              onChange={e => setPinInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handlePinSubmit()}
-              placeholder="管理者PIN"
-              autoFocus
-              style={{ border: '1px solid #d1d5db', borderRadius: '8px', padding: '10px 14px', fontSize: '1rem', outline: 'none', color: '#1e293b' }}
-            />
-            <HoverButton onClick={handlePinSubmit} variant="primary" style={{ padding: '10px', fontSize: '0.9375rem' }}>
-              ログイン
-            </HoverButton>
-          </div>
-        </Card>
       </main>
     );
   }

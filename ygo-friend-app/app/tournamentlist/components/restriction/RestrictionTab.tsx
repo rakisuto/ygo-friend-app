@@ -118,7 +118,7 @@ export default function RestrictionTab({ roulette, season }: Props) {
                             {draw.label}{sessionText(draw.sessionId) ? ` / ${sessionText(draw.sessionId)}` : ''}
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            {assignment.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} compact />)}
+                            {assignment.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} result={assignment.followUps?.[id]} compact />)}
                           </div>
                         </div>
                       ))}

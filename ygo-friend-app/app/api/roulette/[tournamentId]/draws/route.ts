@@ -1,18 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomInt } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
-import { requireAdmin } from '@/lib/auth';
 import { getRoulette, getRules, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
 import { drawAssignments, validateSettings } from '@/lib/roulette/draw';
+import { snapshotOf } from '@/lib/roulette/followup';
 import { resolveTournament, revalidateTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import type { Draw, RuleSnapshot } from '@/lib/roulette/types';
 
 type Params = { params: { tournamentId: string } };
 
-// 新しい抽選を作る(管理者のみ)。結果はこの時点でサーバーが決めて保存し、発表は1人ずつ/まとめて行う。
+// 新しい抽選を作る。結果はこの時点でサーバーが決めて保存し、発表は1人ずつ/まとめて行う。
 export async function POST(req: NextRequest, { params }: Params) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const t = resolveTournament(params.tournamentId);
     const body = await req.json().catch(() => ({}));
@@ -48,7 +46,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       const ruleSnapshots: Record<string, RuleSnapshot> = {};
       for (const id of settings.ruleIds) {
         const r = activeRules.find(ar => ar.id === id)!;
-        ruleSnapshots[id] = { name: r.name, description: r.description };
+        ruleSnapshots[id] = snapshotOf(r);
       }
       const sessionLabel = sessionId ? season.sessions.find(s => s.id === sessionId)?.label : undefined;
       const now = new Date().toISOString();

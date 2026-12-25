@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { requireAdmin } from '@/lib/auth';
 import { ensureSeeded } from '@/lib/roulette/seed';
 import { getMembers, getRules, saveMembers, saveRules, withLock, MEMBERS_LOCK, RULES_LOCK } from '@/lib/roulette/store';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
@@ -24,10 +23,8 @@ export async function GET() {
   }
 }
 
-// 追加(管理者のみ)
+// 追加
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const name = validName((await req.json()).name);
     const members = await withLock(MEMBERS_LOCK, async () => {
@@ -44,10 +41,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// 名前の変更(管理者のみ)
+// 名前の変更
 export async function PUT(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const body = await req.json();
     const name = validName(body.name);
@@ -71,10 +66,8 @@ export async function PUT(req: NextRequest) {
   }
 }
 
-// 削除(管理者のみ)。提出済みのルールは、提出時の名前のまま残る
+// 削除。提出済みのルールは、提出時の名前のまま残る
 export async function DELETE(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const id = req.nextUrl.searchParams.get('id');
     const members = await withLock(MEMBERS_LOCK, async () => {

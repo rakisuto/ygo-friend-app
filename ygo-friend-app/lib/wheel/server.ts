@@ -4,16 +4,14 @@ import { revalidateTournament } from '@/lib/roulette/api';
 import type { RouletteTournament } from '@/lib/tournament/registry';
 import type { Draw, RouletteSettings } from '@/lib/roulette/types';
 import { getWheelLists } from './store';
-import { boardItems, excludedFor } from './logic';
+import { followUpTasks } from '@/lib/roulette/followup';
+import { boardItems, excludedFor, wheelRuleKey } from './logic';
 import type { PublicWheel, WheelSpin, WheelState } from './types';
 
 /** 止まり終わったか(画面の演出が終わる少し前から確定扱いにする) */
 export function spinFinished(spin: WheelSpin, now = Date.now()): boolean {
   return now >= spin.startedAt + spin.durationMs - 500;
 }
-
-/** 縛りルールの抽選の中で、ルーレットの結果を入れる項目の ID */
-export const wheelRuleKey = (spin: Pick<WheelSpin, 'listId' | 'resultItemId'>) => `wheel:${spin.listId}:${spin.resultItemId}`;
 
 const EMPTY_SETTINGS: RouletteSettings = {
   ruleIds: [], targetPlayerIds: [], rulesPerPlayer: 1, allowCrossPlayerDuplicate: true, excludePrevious: 'off',
@@ -22,6 +20,7 @@ const EMPTY_SETTINGS: RouletteSettings = {
 /**
  * 止まった結果を、大会の第N回の縛りルールに追加する。
  * 回ごとに「ルーレット」の抽選を1つ作り、そこにメンバーごとの結果を足していく。
+ * 続けて行う抽選なら、新しい縛りは足さず、元の縛りに結果を付ける。
  */
 export async function applySpin(t: RouletteTournament, state: WheelState): Promise<WheelState> {
   const spin = state.current;
@@ -32,6 +31,25 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
   await withLock(ROULETTE_LOCK(t.id), async () => {
     const roulette = await getRoulette(t.id);
     const now = new Date().toISOString();
+
+    const target = spin.followUpFor;
+    if (target) {
+      const result = { spinId: spin.id, listName: spin.listName, title: item.title, description: item.description };
+      // 回している間に抽選が削除・再抽選されていたら、付ける先がないので何もしない
+      await saveRoulette({
+        ...roulette,
+        draws: roulette.draws.map(d => (d.id !== target.drawId ? d : {
+          ...d,
+          assignments: d.assignments.map(a => (a.playerId === target.playerId && a.ruleIds.includes(target.ruleId)
+            ? { ...a, followUps: { ...a.followUps, [target.ruleId]: result } }
+            : a)),
+          announcedAt: undefined,
+          updatedAt: now,
+        })),
+      });
+      return;
+    }
+
     let draw = roulette.draws.find(d => d.source === 'wheel' && d.sessionId === spin.sessionId);
     const isNew = !draw;
     if (!draw) {
@@ -58,7 +76,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
       assignments,
       revealedCount: assignments.length,
       status: 'done',
-      ruleSnapshots: { ...draw.ruleSnapshots, [key]: { name: item.title, description: item.description } },
+      ruleSnapshots: { ...draw.ruleSnapshots, [key]: { name: item.title, description: item.description, ...(spin.resultFollowUp ? { followUp: spin.resultFollowUp } : {}) } },
       announcedAt: undefined,
       updatedAt: now,
     };
@@ -73,14 +91,14 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
 
 /** 公開用の状態を作る */
 export async function toPublicWheel(t: RouletteTournament, state: WheelState): Promise<PublicWheel> {
-  const [lists, season] = await Promise.all([getWheelLists(), getSeason(t)]);
+  const [lists, season, roulette] = await Promise.all([getWheelLists(), getSeason(t), getRoulette(t.id)]);
   const now = Date.now();
   const spin = state.current;
   const sel = state.selection;
 
   let board: PublicWheel['board'];
-  // 回転中、または回したあと選び直していない間は、回したときの盤面を出す
-  if (spin && (!spinFinished(spin, now) || (sel.listId === spin.listId && sel.updatedAt <= spin.startedAt))) {
+  // 回転中、または回したあと選び直していない間は、回したときの盤面を出す(続けて行う抽選では、選んでいるリストは変わらない)
+  if (spin && (!spinFinished(spin, now) || ((spin.followUpFor || sel.listId === spin.listId) && sel.updatedAt <= spin.startedAt))) {
     board = {
       listId: spin.listId,
       listName: spin.listName,
@@ -109,6 +127,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
     picks: state.picks,
     current: spin,
     board,
+    followUps: followUpTasks(roulette.draws, season?.sessions ?? []),
     lists: lists.map(l => ({ id: l.id, name: l.name, count: boardItems(l.items).length })),
     players: (season?.players ?? []).map(p => ({ id: p.id, name: p.name, team: p.team })),
     mode: season?.mode,

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomInt } from 'crypto';
-import { requireAdmin } from '@/lib/auth';
 import { getRoulette, getRules, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
 import { drawAssignments, validateSettings } from '@/lib/roulette/draw';
+import { snapshotOf } from '@/lib/roulette/followup';
 import { resolveTournament, revalidateTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import type { Draw, RuleSnapshot, TournamentRoulette } from '@/lib/roulette/types';
 
@@ -36,10 +36,8 @@ function previousDraw(roulette: TournamentRoulette, index: number): Draw | undef
   return roulette.draws.slice(0, index).filter(d => d.source !== 'wheel').at(-1);
 }
 
-// 発表・再抽選・ラベル変更(管理者のみ)
+// 発表・再抽選・ラベル変更
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const t = resolveTournament(params.tournamentId);
     const body = (await req.json()) as Action;
@@ -75,7 +73,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           const ruleSnapshots: Record<string, RuleSnapshot> = { ...draw.ruleSnapshots };
           for (const id of settings.ruleIds) {
             const r = activeRules.find(ar => ar.id === id)!;
-            ruleSnapshots[id] = { name: r.name, description: r.description };
+            ruleSnapshots[id] = snapshotOf(r);
           }
 
           if (body.action === 'redraw') {
@@ -135,10 +133,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 }
 
-// 抽選の削除(管理者のみ・最新の抽選だけ)
+// 抽選の削除(最新の抽選だけ)
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const t = resolveTournament(params.tournamentId);
     const saved = await withLock(ROULETTE_LOCK(t.id), async () => {

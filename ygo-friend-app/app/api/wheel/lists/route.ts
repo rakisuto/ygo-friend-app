@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { requireAdmin } from '@/lib/auth';
 import { withLock } from '@/lib/roulette/store';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import { getWheelLists, saveWheelLists, WHEEL_LISTS_LOCK } from '@/lib/wheel/store';
@@ -16,10 +15,8 @@ export async function GET() {
   }
 }
 
-// リストの作成(管理者のみ)。items を渡すと、その内容で作る(縛りルールからの作成など)
+// リストの作成。items を渡すと、その内容で作る(縛りルールからの作成など)
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const body = await req.json();
     const items = Array.isArray(body.items)
@@ -41,10 +38,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// リストの保存(管理者のみ。名前と項目をまるごと置き換える。自動保存で呼ばれる)
+// リストの保存(名前と項目をまるごと置き換える。自動保存で呼ばれる)
 export async function PUT(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const body = await req.json();
     const v = validateList(body.name, body.items);
@@ -63,10 +58,8 @@ export async function PUT(req: NextRequest) {
   }
 }
 
-// リストの削除(管理者のみ)。これまでの結果の表示は、回した時点の内容で残る
+// リストの削除。これまでの結果の表示は、回した時点の内容で残る
 export async function DELETE(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const id = req.nextUrl.searchParams.get('id');
     await withLock(WHEEL_LISTS_LOCK, async () => {

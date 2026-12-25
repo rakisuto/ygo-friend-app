@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/auth';
 import { getSeason, withLock } from '@/lib/roulette/store';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import { applyTeamDraw, deleteTeamDrawPrep, getPublicTeams, getTeamDraw, saveSeason, SEASON_LOCK } from '@/lib/team/server';
@@ -24,10 +23,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
   }
 }
 
-// 個人戦/チーム戦の切り替え・チーム名・手動のチーム分け(管理者のみ)。対戦カードも合わせて組み直す
+// 個人戦/チーム戦の切り替え・チーム名・手動のチーム分け。対戦カードも合わせて組み直す
 export async function PUT(req: NextRequest, { params }: Params) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const t = resolveTournament(params.tournamentId);
     const body = await req.json();

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { kv } from '@/lib/kv';
-import { requireAdmin } from '@/lib/auth';
 import { pairKey } from '@/lib/tournament/generator';
 import { withLock } from '@/lib/roulette/store';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
@@ -16,9 +15,6 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { sessionId: string } }
 ) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
-
   try {
     const patch = await req.json();
     await withLock(SEASON_LOCK('202701'), async () => {

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/auth';
 import { postToDiscord } from '@/lib/discord';
 import { getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
 import { buildDrawAnnouncement } from '@/lib/roulette/announce';
@@ -7,10 +6,8 @@ import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/r
 
 type Params = { params: { tournamentId: string; drawId: string } };
 
-// 抽選結果を Discord に投稿する(管理者のみ・全員発表済みの抽選だけ)
+// 抽選結果を Discord に投稿する(全員発表済みの抽選だけ)
 export async function POST(req: NextRequest, { params }: Params) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const t = resolveTournament(params.tournamentId);
     const roulette = await getRoulette(t.id);

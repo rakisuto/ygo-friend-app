@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { kv } from '@/lib/kv';
-import { requireAdmin } from '@/lib/auth';
 import { withLock } from '@/lib/roulette/store';
 import { deleteTeamDraw, SEASON_LOCK } from '@/lib/team/server';
 import type { Season } from '@/app/tournament/types';
@@ -18,8 +17,6 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const season: Season = await req.json();
     await withLock(SEASON_LOCK('202701'), async () => {
@@ -37,8 +34,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const patch: Partial<Season> = await req.json();
     const found = await withLock(SEASON_LOCK('202701'), async () => {
@@ -65,8 +60,6 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     await withLock(SEASON_LOCK('202701'), async () => {
       await kv.del(KEY);

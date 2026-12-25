@@ -6,7 +6,7 @@ import { MAX_RULES, validateRuleText } from '@/lib/roulette/draw';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import type { RestrictionRule } from '@/lib/roulette/types';
 
-// メンバーによるルールの登録(PIN 不要)。登録したらそのまま正式なルールになる
+// メンバーによるルールの登録。登録したらそのまま正式なルールになる
 export async function POST(req: NextRequest) {
   try {
     await ensureSeeded();

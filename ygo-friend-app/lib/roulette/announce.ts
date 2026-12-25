@@ -9,7 +9,12 @@ export function buildDrawAnnouncement(draw: Draw, pageUrl?: string, season?: Tea
   for (const group of groupByTeam(season, draw.assignments, a => ({ id: a.playerId, name: a.playerName }))) {
     if (group.label) lines.push(`【${group.label}】`);
     for (const a of group.items) {
-      const names = a.ruleIds.map(id => draw.ruleSnapshots[id]?.name ?? '(不明なルール)');
+      const names = a.ruleIds.map(id => {
+        const rule = draw.ruleSnapshots[id];
+        const result = a.followUps?.[id];
+        const suffix = result ? ` → 🎯 **${result.title}**` : rule?.followUp ? '(続けて抽選)' : '';
+        return `${rule?.name ?? '(不明なルール)'}${suffix}`;
+      });
       lines.push(`・**${a.playerName}**：${names.join(' / ')}`);
     }
   }

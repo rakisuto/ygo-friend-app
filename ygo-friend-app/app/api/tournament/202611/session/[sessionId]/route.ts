@@ -9,10 +9,6 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { sessionId: string } }
 ) {
-  if (req.headers.get('x-admin-pin') !== process.env.ADMIN_PIN) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
   try {
     const season = await kv.get<Season>(KEY);
     if (!season) {

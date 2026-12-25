@@ -6,7 +6,7 @@ import { findRouletteTournament } from '@/lib/tournament/registry';
 import { isTeamBattle, TEAM_COLORS, TEAM_KEYS, teamLabel } from '@/lib/tournament/team';
 import { drawFinished, teamOfStart, traceProgress } from '@/lib/team/amida';
 import type { AmidaStyle, PublicTeams } from '@/lib/team/types';
-import { usePinGate } from '@/app/tournament/admin/_components/admin-ui';
+import { adminFetch, OperatorPanelButton, useOperatorPanel } from '@/app/tournament/admin/_components/admin-ui';
 import { playFanfare, playStart, playTick, unlockAudio } from '@/app/wheel/_components/sound';
 import AmidaSvg, { AmidaPrepSvg } from '../_components/AmidaSvg';
 
@@ -26,12 +26,11 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
   const [now, setNow] = useState(0);
   const clockOffset = useRef(0);
   const [loadError, setLoadError] = useState('');
-  const [adminMode, setAdminMode] = useState(false);
+  const [panelOpen, setPanelOpen] = useOperatorPanel();
   const [style, setStyle] = useState<AmidaStyle>('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [soundOn, setSoundOn] = useState(true);
-  const { pin, gate, adminFetch } = usePinGate();
 
   const receive = useCallback((next: PublicTeams) => {
     clockOffset.current = next.serverNow - Date.now();
@@ -194,22 +193,11 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
         </>
       )}
 
-      {!adminMode ? (
-        <div style={{ textAlign: 'center' }}>
-          <button
-            type="button"
-            onClick={() => setAdminMode(true)}
-            style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 16px', color: '#475569', fontSize: '0.8125rem', fontFamily: 'inherit', cursor: 'pointer' }}
-          >
-            🔐 管理者として操作する
-          </button>
-        </div>
-      ) : !pin ? (
-        gate
-      ) : data && (
+      <OperatorPanelButton open={panelOpen} onChange={setPanelOpen} />
+      {panelOpen && data && (
         <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
-            <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>管理者の操作</h2>
+            <h2 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e293b' }}>操作パネル</h2>
             <Link href={`/tournament/admin/${tournament.id}`} style={{ fontSize: '0.8125rem', color: '#2563eb' }}>⚙️ 個人戦/チーム戦・手動のチーム分け ▶</Link>
           </div>
           {!prep ? (

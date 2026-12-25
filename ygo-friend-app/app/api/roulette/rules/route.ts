@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { requireAdmin } from '@/lib/auth';
 import { ensureSeeded } from '@/lib/roulette/seed';
 import { getRules, saveRules, withLock, LockError, RULES_LOCK } from '@/lib/roulette/store';
 import { MAX_RULES, validateRuleText as validateText } from '@/lib/roulette/draw';
@@ -24,8 +23,6 @@ export async function GET() {
 
 // 追加
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const { name, description = '' } = await req.json();
     const invalid = validateText(name, description);
@@ -50,11 +47,9 @@ export async function POST(req: NextRequest) {
 
 // 編集・削除の取り消し
 export async function PUT(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const body = await req.json();
-    const { id, name, description, archived } = body as Partial<RestrictionRule>;
+    const { id, name, description, archived, followUp } = body as Partial<Omit<RestrictionRule, 'followUp'>> & { followUp?: { listId?: unknown } | null };
     if (typeof id !== 'string') return NextResponse.json({ error: 'id がありません' }, { status: 400 });
     if (name !== undefined || description !== undefined) {
       const invalid = validateText(name, description ?? '');
@@ -75,6 +70,9 @@ export async function PUT(req: NextRequest) {
         ...(archived !== undefined ? { archived: Boolean(archived) } : {}),
         updatedAt: new Date().toISOString(),
       };
+      // 続けて抽選するかの設定(null なら外す)
+      if (followUp === null) delete next.followUp;
+      else if (followUp) next.followUp = typeof followUp.listId === 'string' && followUp.listId ? { listId: followUp.listId } : {};
       await saveRules(rules.map(r => (r.id === id ? next : r)));
       return next;
     });
@@ -88,8 +86,6 @@ export async function PUT(req: NextRequest) {
 
 // 削除(論理削除。過去の抽選結果は抽選時点の内容で表示され続ける)
 export async function DELETE(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   const id = req.nextUrl.searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id がありません' }, { status: 400 });
   try {

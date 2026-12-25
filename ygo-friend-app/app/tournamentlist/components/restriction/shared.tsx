@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { TeamKey } from '@/app/tournament/types';
 import { TEAM_COLORS } from '@/lib/tournament/team';
-import type { RuleSnapshot } from '@/lib/roulette/types';
+import type { FollowUpResult, RuleSnapshot } from '@/lib/roulette/types';
 
 export const glass: React.CSSProperties = {
   background: 'rgba(10, 15, 35, 0.65)',
@@ -41,11 +41,12 @@ export function useMyPlayerName(): [string, (name: string) => void] {
   return [name, update];
 }
 
-/** ルール名のチップ。タップで説明を開閉する */
-export function RuleChip({ rule, compact = false }: { rule: RuleSnapshot | undefined; compact?: boolean }) {
+/** ルール名のチップ。続けて行った抽選の結果があれば一緒に出す。タップで説明を開閉する */
+export function RuleChip({ rule, result, compact = false }: { rule: RuleSnapshot | undefined; result?: FollowUpResult; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const name = rule?.name ?? '(不明なルール)';
-  const hasDescription = Boolean(rule?.description.trim());
+  const description = [rule?.description, result?.description && `🎯 ${result.title}\n${result.description}`].filter(d => d?.trim()).join('\n\n');
+  const hasDescription = Boolean(description);
   return (
     <div style={{ width: '100%' }}>
       <button
@@ -61,7 +62,14 @@ export function RuleChip({ rule, compact = false }: { rule: RuleSnapshot | undef
           cursor: hasDescription ? 'pointer' : 'default', lineHeight: 1.35,
         }}
       >
-        <span style={{ overflowWrap: 'anywhere' }}>⛓️ {name}</span>
+        <span style={{ overflowWrap: 'anywhere' }}>
+          ⛓️ {name}
+          {result ? (
+            <span style={{ display: 'block', marginTop: '3px', color: '#fff', fontWeight: 800 }}>🎯 {result.title}</span>
+          ) : rule?.followUp && (
+            <span style={{ display: 'block', marginTop: '3px', color: '#fca5a5', fontSize: '0.75rem' }}>🎯 続けて抽選します</span>
+          )}
+        </span>
         {hasDescription && <span style={{ fontSize: '0.7rem', color: 'rgba(253,230,138,0.8)', flexShrink: 0 }}>{open ? '▲' : '▼'}</span>}
       </button>
       {open && hasDescription && (
@@ -72,7 +80,7 @@ export function RuleChip({ rule, compact = false }: { rule: RuleSnapshot | undef
             fontSize: compact ? '0.75rem' : '0.8125rem', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
           }}
         >
-          {rule!.description}
+          {description}
         </div>
       )}
     </div>

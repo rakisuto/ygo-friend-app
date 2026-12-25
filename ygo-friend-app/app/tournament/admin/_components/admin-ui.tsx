@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 // 縛りルール関連の管理画面で使う共通部品
 
@@ -73,77 +73,43 @@ export function Message({ text, kind }: { text: string; kind: 'error' | 'success
   );
 }
 
-/** 管理者 PIN の入力。正しい PIN が入るまで children を出さない */
-export function usePinGate() {
-  const [pin, setPin] = useState('');
-  const [input, setInput] = useState('');
-  const [error, setError] = useState('');
-  const [checking, setChecking] = useState(false);
+/** API を呼ぶ。エラー時はメッセージを投げる */
+export async function adminFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...((options.headers as Record<string, string>) ?? {}) },
+    cache: 'no-store',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error ?? `エラーが発生しました (HTTP ${res.status})`);
+  return data as T;
+}
 
-  const submit = async () => {
-    const value = input.trim();
-    if (!value) return;
-    setChecking(true);
-    try {
-      const res = await fetch('/api/admin/verify', { method: 'POST', headers: { 'x-admin-pin': value } });
-      if (res.ok) {
-        setPin(value);
-        setError('');
-      } else if (res.status === 401) {
-        setError('PINが正しくありません');
-      } else {
-        setError(`PINを確認できませんでした (HTTP ${res.status})`);
-      }
-    } catch {
-      setError('通信に失敗しました');
-    } finally {
-      setChecking(false);
-    }
+const OPERATOR_KEY = 'ygo:operator';
+
+/** ルーレット・チーム分けの画面で、操作パネルを開いているか(端末ごとに覚える) */
+export function useOperatorPanel(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(localStorage.getItem(OPERATOR_KEY) === 'open'), []);
+  const update = (next: boolean) => {
+    setOpen(next);
+    if (next) localStorage.setItem(OPERATOR_KEY, 'open');
+    else localStorage.removeItem(OPERATOR_KEY);
   };
+  return [open, update];
+}
 
-  const logout = () => {
-    setPin('');
-    setInput('');
-    setError('PINが正しくありません。もう一度入力してください');
-  };
-
-  /** PIN 付きで API を呼ぶ。エラー時はメッセージを投げる */
-  const adminFetch = async <T,>(url: string, options: RequestInit = {}): Promise<T> => {
-    const res = await fetch(url, {
-      ...options,
-      headers: { 'Content-Type': 'application/json', 'x-admin-pin': pin, ...((options.headers as Record<string, string>) ?? {}) },
-      cache: 'no-store',
-    });
-    if (res.status === 401) {
-      logout();
-      throw new Error('PINが正しくありません');
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data?.error ?? `エラーが発生しました (HTTP ${res.status})`);
-    return data as T;
-  };
-
-  const gate = (
-    <main style={{ maxWidth: '400px', margin: '0 auto', padding: '3rem 1.5rem' }}>
-      <Card>
-        <h1 style={{ fontSize: '1.125rem', fontWeight: 700, color: '#1e293b', marginBottom: '16px' }}>🔐 管理者PINを入力</h1>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <input
-            type="password"
-            inputMode="numeric"
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && submit()}
-            placeholder="PIN"
-            style={inputStyle}
-            autoFocus
-          />
-          <Message text={error} kind="error" />
-          <Button onClick={submit} disabled={checking || !input.trim()}>{checking ? '確認中...' : 'ログイン'}</Button>
-        </div>
-      </Card>
-    </main>
+export function OperatorPanelButton({ open, onChange }: { open: boolean; onChange: (open: boolean) => void }) {
+  return (
+    <div style={{ textAlign: 'center' }}>
+      <button
+        type="button"
+        onClick={() => onChange(!open)}
+        aria-expanded={open}
+        style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '8px 16px', color: '#475569', fontSize: '0.8125rem', fontFamily: 'inherit', cursor: 'pointer' }}
+      >
+        {open ? '▲ 操作パネルを閉じる' : '🎛️ 操作パネルを開く'}
+      </button>
+    </div>
   );
-
-  return { pin, authed: Boolean(pin), gate, adminFetch };
 }

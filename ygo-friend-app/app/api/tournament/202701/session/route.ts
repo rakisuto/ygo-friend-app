@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { kv } from '@/lib/kv';
-import { requireAdmin } from '@/lib/auth';
 import { generateCoinTossSession } from '@/lib/tournament/generator';
 import { isTeamBattle } from '@/lib/tournament/team';
 import { withLock } from '@/lib/roulette/store';
@@ -14,9 +13,6 @@ const KEY = 'tournament:season:202701';
 // 既存の回(試合結果を含む)には触れずに、末尾へ新しい回を1つ追加する。
 // 再生成だと全データが作り直されるため、日程の追加はこちらを使う。
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
-
   try {
     const { date } = await req.json();
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
