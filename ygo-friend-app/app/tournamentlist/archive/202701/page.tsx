@@ -46,7 +46,7 @@ export default async function Archive202701Page({ searchParams }: PageProps) {
     // KV接続エラー時は空として扱う
   }
 
-  // 縛りルールの抽選結果(まだ発表していない人の結果は含めない)
+  // 縛りルールの抽選結果
   try {
     roulette = toPublicRoulette(await getRoulette('202701'));
   } catch {

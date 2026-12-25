@@ -57,13 +57,6 @@ export async function getLegacyProposals(): Promise<LegacyRuleProposal[]> {
 export function emptyRoulette(tournamentId: string): TournamentRoulette {
   return {
     tournamentId,
-    settings: {
-      ruleIds: [],
-      targetPlayerIds: [],
-      rulesPerPlayer: 2,
-      allowCrossPlayerDuplicate: false,
-      excludePrevious: 'off',
-    },
     draws: [],
     version: 0,
     updatedAt: new Date().toISOString(),
@@ -71,7 +64,10 @@ export function emptyRoulette(tournamentId: string): TournamentRoulette {
 }
 
 export async function getRoulette(tournamentId: string): Promise<TournamentRoulette> {
-  return (await kv.get<TournamentRoulette>(rouletteKey(tournamentId))) ?? emptyRoulette(tournamentId);
+  const stored = await kv.get<TournamentRoulette>(rouletteKey(tournamentId));
+  if (!stored) return emptyRoulette(tournamentId);
+  // 以前の一括抽選の結果は使わない(次に保存したときにデータからも消える)
+  return { ...stored, draws: stored.draws.filter(d => d.source === 'wheel') };
 }
 
 /** version を1つ進めて保存する(ロックの中で呼ぶこと) */
@@ -85,23 +81,9 @@ export async function getSeason(tournament: RouletteTournament): Promise<Season 
   return kv.get<Season>(tournament.seasonKey);
 }
 
-/** 公開用に変換する(まだ発表していない人の結果は外す) */
-export function toPublicRoulette(roulette: TournamentRoulette): PublicRoulette {
-  return {
-    tournamentId: roulette.tournamentId,
-    updatedAt: roulette.updatedAt,
-    draws: roulette.draws.map((d): PublicDraw => {
-      const { settingsSnapshot: _settings, notified: _notified, assignments, ...rest } = d;
-      void _settings;
-      void _notified;
-      return {
-        ...rest,
-        assignments: assignments.slice(0, d.revealedCount),
-        totalCount: assignments.length,
-        pendingPlayerNames: assignments.slice(d.revealedCount).map(a => a.playerName),
-      };
-    }),
-  };
+/** 公開用に変換する(通知の控えは出さない) */
+export function toPublicRoulette({ tournamentId, updatedAt, draws }: TournamentRoulette): PublicRoulette {
+  return { tournamentId, updatedAt, draws: draws.map(({ notified: _notified, ...rest }): PublicDraw => rest) };
 }
 
 export const ROULETTE_LOCK = (tournamentId: string) => `roulette:${tournamentId}`;

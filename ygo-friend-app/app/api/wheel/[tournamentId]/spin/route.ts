@@ -40,7 +40,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       let session: { id: string; label: string } | undefined;
       const task = followUp && followUpTasks((await getRoulette(t.id)).draws, season?.sessions ?? []).find(x => sameTask(x, followUp));
       if (followUp) {
-        if (!task) throw new RouletteError('続けて行う抽選が見つかりません。引き直しや削除で変わった可能性があります', 404);
+        if (!task) throw new RouletteError('続けて行う抽選が見つかりません。削除された可能性があります', 404);
         if (task.result && !redo) throw new RouletteError('この抽選はもう終わっています', 409);
         player = { id: task.playerId, name: task.playerName };
         session = { id: task.sessionId ?? '', label: task.sessionLabel };

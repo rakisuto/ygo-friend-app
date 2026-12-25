@@ -11,6 +11,7 @@ import type { PublicWheel, WheelList } from '@/lib/wheel/types';
 import { adminFetch, Button, Card, inputStyle, Message } from '@/app/tournament/admin/_components/admin-ui';
 import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
 import LinkText from '@/app/components/LinkText';
+import { useConfirm } from '@/app/tournament/admin/_components/useConfirm';
 import WheelSvg from '../../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../../_components/useWheel';
 
@@ -29,6 +30,7 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
   const query = useSearchParams();
   const router = useRouter();
   const icons = usePlayerIcons();
+  const { ask, dialog } = useConfirm();
   /** 自動で移らず、この画面にとどまる */
   const [stay, setStay] = useState(false);
   const wheel = useWheel(params.tournamentId, true);
@@ -46,7 +48,7 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
   }, []);
 
   const tasks = data?.followUps ?? [];
-  // 選んだ抽選がなければ(直接開いたときや、引き直しで消えたとき)、まだ終わっていない最初のもの
+  // 選んだ抽選がなければ(直接開いたときや、削除で消えたとき)、まだ終わっていない最初のもの
   const task = tasks.find(t => selected && sameTask(t, selected)) ?? tasks.find(t => !t.result);
   const pending = tasks.filter(t => !t.result);
   const others = pending.filter(t => !task || !sameTask(t, task));
@@ -76,18 +78,18 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
     setPickedListId('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const start = () => {
+  const start = async () => {
     if (!task || !list) return;
-    if (task.result && !confirm(`いまの結果「${task.result.title}」を取り消して、回し直しますか？`)) return;
+    if (task.result && !(await ask(`いまの結果「${task.result.title}」を取り消して、回し直しますか？`, { okLabel: '回し直す' }))) return;
     setSelected(refOf(task));
     call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify({ listId: list.id, followUp: refOf(task), redo: Boolean(task.result) }) }));
   };
 
-  const backHref = task && !task.fromWheel ? `/tournament/admin/roulette/${params.tournamentId}` : `/wheel/${params.tournamentId}`;
-  const backLabel = task && !task.fromWheel ? '縛りルール抽選に戻る' : 'ルーレットに戻る';
+  const backHref = `/wheel/${params.tournamentId}`;
+  const backLabel = 'ルーレットに戻る';
 
-  // 自分の画面で止まったのを見届けたら、同じ人の残り(まとめて発表したときは同じ抽選の残り)か、元の画面へ移る
-  const autoNext = task && others.find(t => t.drawId === task.drawId && (!task.fromWheel || t.playerId === task.playerId));
+  // 自分の画面で止まったのを見届けたら、同じ人の残りか、元の画面へ移る
+  const autoNext = task && others.find(t => t.drawId === task.drawId && t.playerId === task.playerId);
   const autoReady = Boolean(result && shown && transitionMs > 0 && !stay && !error);
   const autoKey = autoReady ? `${spin?.id}:${autoNext ? `${autoNext.playerId}:${autoNext.ruleId}` : 'back'}` : '';
   useEffect(() => {
@@ -101,6 +103,7 @@ export default function FollowUpPage({ params }: { params: { tournamentId: strin
 
   return (
     <main className="page-main" style={{ maxWidth: '720px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      {dialog}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
         <h1 style={{ fontSize: 'clamp(1.4rem, 5vw, 1.8rem)', fontWeight: 'bold', color: '#1e293b' }}>🎯 続けて抽選</h1>
         <Link href={backHref} style={{ fontSize: '0.8125rem', color: '#2563eb' }}>◀ {backLabel}</Link>

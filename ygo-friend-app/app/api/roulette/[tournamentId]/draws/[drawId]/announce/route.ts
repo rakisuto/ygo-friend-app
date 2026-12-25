@@ -6,14 +6,13 @@ import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/r
 
 type Params = { params: { tournamentId: string; drawId: string } };
 
-// 抽選結果を Discord に投稿する(全員発表済みの抽選だけ)
+// 抽選結果を Discord に投稿する
 export async function POST(req: NextRequest, { params }: Params) {
   try {
     const t = resolveTournament(params.tournamentId);
     const roulette = await getRoulette(t.id);
     const draw = roulette.draws.find(d => d.id === params.drawId);
     if (!draw) throw new RouletteError('抽選が見つかりません', 404);
-    if (draw.status !== 'done') throw new RouletteError('全員の発表が終わってから投稿してください');
 
     const pageUrl = `${req.nextUrl.origin}${t.archivePath}?tab=restriction`;
     const posted = await postToDiscord(buildDrawAnnouncement(draw, pageUrl, (await getSeason(t)) ?? undefined));

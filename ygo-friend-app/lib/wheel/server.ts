@@ -2,7 +2,7 @@
 import { getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
 import { revalidateTournament } from '@/lib/roulette/api';
 import type { RouletteTournament } from '@/lib/tournament/registry';
-import type { Draw, RouletteSettings } from '@/lib/roulette/types';
+import type { Draw } from '@/lib/roulette/types';
 import { getWheelLists } from './store';
 import { followUpTasks } from '@/lib/roulette/followup';
 import { DEFAULT_SPINS_PER_PLAYER, nextTurn, orderPlayers, startTurn, turnProgress } from './turns';
@@ -13,10 +13,6 @@ import type { PublicWheel, WheelSpin, WheelState } from './types';
 export function spinFinished(spin: WheelSpin, now = Date.now()): boolean {
   return now >= spin.startedAt + spin.durationMs - 500;
 }
-
-const EMPTY_SETTINGS: RouletteSettings = {
-  ruleIds: [], targetPlayerIds: [], rulesPerPlayer: 1, allowCrossPlayerDuplicate: true, excludePrevious: 'off',
-};
 
 /**
  * 止まった結果を、大会の第N回の縛りルールに追加する。
@@ -36,7 +32,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
     const target = spin.followUpFor;
     if (target) {
       const result = { spinId: spin.id, listName: spin.listName, title: item.title, description: item.description };
-      // 回している間に抽選が削除・再抽選されていたら、付ける先がないので何もしない
+      // 回している間に結果が削除されていたら、付ける先がないので何もしない
       await saveRoulette({
         ...roulette,
         draws: roulette.draws.map(d => (d.id !== target.drawId ? d : {
@@ -51,7 +47,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
       return;
     }
 
-    let draw = roulette.draws.find(d => d.source === 'wheel' && d.sessionId === spin.sessionId);
+    let draw = roulette.draws.find(d => d.sessionId === spin.sessionId);
     const isNew = !draw;
     if (!draw) {
       draw = {
@@ -59,10 +55,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
         label: `${spin.sessionLabel} ルーレット`,
         sessionId: spin.sessionId,
         source: 'wheel',
-        status: 'done',
-        revealedCount: 0,
         assignments: [],
-        settingsSnapshot: EMPTY_SETTINGS,
         ruleSnapshots: {},
         createdAt: now,
         updatedAt: now,
@@ -75,8 +68,6 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
     const next: Draw = {
       ...draw,
       assignments,
-      revealedCount: assignments.length,
-      status: 'done',
       ruleSnapshots: { ...draw.ruleSnapshots, [key]: { name: item.title, description: item.description, ...(spin.resultFollowUp ? { followUp: spin.resultFollowUp } : {}) } },
       announcedAt: undefined,
       updatedAt: now,
@@ -99,9 +90,7 @@ export async function advanceTurn(t: RouletteTournament, state: WheelState, spin
   const sel = state.selection;
   if (spins === 0) return state;
   const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
-  // 縛りルール抽選の続きとして回したときは、ルーレットの順番には関係しない
   const target = spin.followUpFor;
-  if (target && roulette.draws.find(d => d.id === target.drawId)?.source !== 'wheel') return state;
   // 続けて行う抽選が終わったら、盤面を元のリストに戻す
   const back = target ? { ...state, selection: { ...sel, updatedAt: Date.now() } } : state;
   if (sel.playerId !== spin.playerId || sel.sessionId !== spin.sessionId) return back;
