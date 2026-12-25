@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/auth';
 import { withLock } from '@/lib/roulette/store';
 import { resolveTournament, rouletteErrorResponse } from '@/lib/roulette/api';
 import { getWheel, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
@@ -20,8 +19,6 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 // 管理者の選択(リスト・メンバー・回)と、メンバー間の重複を避けるかの切り替え
 export async function PUT(req: NextRequest, { params }: Params) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const t = resolveTournament(params.tournamentId);
     const body = await req.json();

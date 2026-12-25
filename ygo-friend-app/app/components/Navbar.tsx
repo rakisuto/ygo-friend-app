@@ -3,17 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { NAV_LINKS } from '@/lib/nav';
 
 const SITE_TITLE = 'マスターデュエル身内戦';
 const SITE_EMOJI = '🎮';
 
-const NAV_LINKS = [
-  { href: '/', label: '🏠 TOP' },
-  { href: '/tournamentlist', label: '📋 大会一覧' },
-  { href: '/draft', label: '🃏 ドラフト' },
-  { href: '/tournament/admin', label: '⚙️ 管理者画面' },
-  { href: 'https://www.masterduelmeta.com/', label: '🌐 MasterDuelMeta', external: true },
-];
+const MENU_LINKS = [{ href: '/', label: '🏠 TOP', external: false }, ...NAV_LINKS];
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -103,7 +98,7 @@ export default function Navbar() {
 
         {/* Nav links */}
         <div style={{ padding: '12px', flex: 1 }}>
-          {NAV_LINKS.map(link => {
+          {MENU_LINKS.map(link => {
             const isActive = !link.external && pathname === link.href;
             const linkStyle: React.CSSProperties = {
               display: 'block', padding: '12px 16px',

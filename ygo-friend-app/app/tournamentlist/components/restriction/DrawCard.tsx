@@ -124,7 +124,7 @@ export default function DrawCard({
                       onDone={i === a.ruleIds.length - 1 ? () => setFinished(prev => new Set([...Array.from(prev), k])) : undefined}
                     />
                   ) : (
-                    <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} />
+                    <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} result={a.followUps?.[id]} />
                   )
                 )}
               </div>

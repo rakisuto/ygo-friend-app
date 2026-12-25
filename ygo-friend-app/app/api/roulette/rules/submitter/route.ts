@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/auth';
 import { getMembers, getRules, saveRules, withLock, RULES_LOCK } from '@/lib/roulette/store';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import type { RestrictionRule } from '@/lib/roulette/types';
 
-// ルールの登録者の変更(管理者のみ)。memberId を空にすると「登録者なし」になる
+// ルールの登録者の変更。memberId を空にすると「登録者なし」になる
 export async function POST(req: NextRequest) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const { ruleId, memberId } = await req.json();
     const member = memberId ? (await getMembers()).find(m => m.id === memberId) : null;

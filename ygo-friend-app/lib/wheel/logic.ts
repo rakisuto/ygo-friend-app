@@ -1,6 +1,9 @@
 // ルーレットの計算(サーバー・画面の両方で使う)
 import { RULE_DESCRIPTION_MAX, RULE_NAME_MAX } from '@/lib/roulette/draw';
-import type { WheelItem, WheelPick } from './types';
+import type { WheelItem, WheelPick, WheelSpin } from './types';
+
+/** 縛りルールの抽選の中で、ルーレットの結果を入れる項目の ID */
+export const wheelRuleKey = (spin: Pick<WheelSpin, 'listId' | 'resultItemId'>) => `wheel:${spin.listId}:${spin.resultItemId}`;
 
 export const WHEEL_MAX_ITEMS = 100;
 export const WHEEL_MIN_ITEMS = 2;

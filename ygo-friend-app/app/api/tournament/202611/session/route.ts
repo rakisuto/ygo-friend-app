@@ -9,14 +9,6 @@ const KEY = 'tournament:season:202611';
 // 既存の回(試合結果を含む)には触れずに、末尾へ新しい回を1つ追加する。
 // 再生成だと全データが作り直されるため、日程の追加はこちらを使う。
 export async function POST(req: NextRequest) {
-  const adminPin = process.env.ADMIN_PIN;
-  if (!adminPin) {
-    return NextResponse.json({ error: 'ADMIN_PIN is not configured on the server' }, { status: 500 });
-  }
-  if (req.headers.get('x-admin-pin') !== adminPin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
   try {
     const { date } = await req.json();
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {

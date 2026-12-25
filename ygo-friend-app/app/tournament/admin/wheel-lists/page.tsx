@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { v4 as uuidv4 } from 'uuid';
 import type { RestrictionRule } from '@/lib/roulette/types';
+import { followUpOfTitle } from '@/lib/roulette/followup';
 import type { WheelItem, WheelList } from '@/lib/wheel/types';
 import {
   autoColors, boardItems, readableTextColor, WHEEL_ITEM_DESCRIPTION_MAX, WHEEL_ITEM_TITLE_MAX, WHEEL_LIST_NAME_MAX, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS,
 } from '@/lib/wheel/logic';
 import { ROULETTE_TOURNAMENTS } from '@/lib/tournament/registry';
 import WheelSvg from '@/app/wheel/_components/WheelSvg';
-import { Button, Card, inputStyle, Message, usePinGate } from '../_components/admin-ui';
+import { Button, Card, inputStyle, Message, adminFetch } from '../_components/admin-ui';
 
 const AUTOSAVE_DELAY_MS = 800;
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -36,19 +37,17 @@ function ColorPicker({ label, value, onChange }: { label: string; value?: string
 }
 
 export default function WheelListsPage() {
-  const { pin, gate, adminFetch } = usePinGate();
   const [lists, setLists] = useState<WheelList[] | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [name, setName] = useState('');
   const [items, setItems] = useState<WheelItem[]>([]);
+  const [rules, setRules] = useState<RestrictionRule[]>([]);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<{ id: string; name: string; items: WheelItem[] } | null>(null);
-  const adminFetchRef = useRef(adminFetch);
-  adminFetchRef.current = adminFetch;
 
   const load = useCallback(async () => {
     const res = await fetch('/api/wheel/lists', { cache: 'no-store' });
@@ -58,8 +57,9 @@ export default function WheelListsPage() {
   }, []);
 
   useEffect(() => {
-    if (pin) load().catch(() => setError('リストを読み込めませんでした'));
-  }, [pin, load]);
+    load().catch(() => setError('リストを読み込めませんでした'));
+    fetch('/api/roulette/rules', { cache: 'no-store' }).then(r => r.json()).then(r => setRules(Array.isArray(r) ? r : [])).catch(() => {});
+  }, [load]);
 
   /** 保存待ちの内容を保存する */
   const flush = useCallback(async () => {
@@ -69,7 +69,7 @@ export default function WheelListsPage() {
     pending.current = null;
     setSaveState('saving');
     try {
-      const saved = await adminFetchRef.current<WheelList>('/api/wheel/lists', { method: 'PUT', body: JSON.stringify(p) });
+      const saved = await adminFetch<WheelList>('/api/wheel/lists', { method: 'PUT', body: JSON.stringify(p) });
       setLists(prev => prev?.map(l => (l.id === saved.id ? saved : l)) ?? prev);
       setSaveState(pending.current ? 'saving' : 'saved');
       setError('');
@@ -119,8 +119,6 @@ export default function WheelListsPage() {
 
   const updateItem = (id: string, patch: Partial<WheelItem>) =>
     change(name, items.map(i => (i.id === id ? { ...i, ...patch } : i)));
-
-  if (!pin) return gate;
 
   const current = lists?.find(l => l.id === selectedId);
   const previewItems = boardItems(items);
@@ -247,6 +245,9 @@ export default function WheelListsPage() {
                       onBlur={flush}
                       style={{ ...inputStyle, marginTop: '6px', fontSize: '0.875rem', fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.6 }}
                     />
+                    {followUpOfTitle(rules, item.title) && (
+                      <p style={{ fontSize: '0.75rem', fontWeight: 700, color: '#b45309', marginTop: '4px' }}>🎯 同じ名前の縛りルールの設定により、止まったら続けて抽選します</p>
+                    )}
                     <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px' }}>
                       <ColorPicker label="文字色" value={item.textColor} onChange={v => updateItem(item.id, { textColor: v })} />
                       <ColorPicker

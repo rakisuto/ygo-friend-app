@@ -7,17 +7,6 @@ import type { DeckImageLibrary, DeckImageLayer, DeckImageMap } from '@/app/tourn
 const LIBRARY_KEY = 'tournament:202607:deckImageLibrary';
 const BINDINGS_KEY = 'tournament:202607:deckImages';
 
-function checkAuth(req: NextRequest): NextResponse | null {
-  const adminPin = process.env.ADMIN_PIN;
-  if (!adminPin) {
-    return NextResponse.json({ error: 'ADMIN_PIN is not configured on the server' }, { status: 500 });
-  }
-  if (req.headers.get('x-admin-pin') !== adminPin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  return null;
-}
-
 export async function GET() {
   try {
     const library = await kv.get<DeckImageLibrary>(LIBRARY_KEY);
@@ -28,8 +17,6 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const authError = checkAuth(req);
-  if (authError) return authError;
   try {
     const { label, layers } = await req.json() as { label: string; layers: DeckImageLayer[] };
     const library = (await kv.get<DeckImageLibrary>(LIBRARY_KEY)) ?? [];
@@ -45,8 +32,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const authError = checkAuth(req);
-  if (authError) return authError;
   try {
     const { id, label, layers } = await req.json() as { id: string; label: string; layers: DeckImageLayer[] };
     const library = (await kv.get<DeckImageLibrary>(LIBRARY_KEY)) ?? [];
@@ -63,8 +48,6 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const authError = checkAuth(req);
-  if (authError) return authError;
   try {
     const { id } = await req.json() as { id: string };
     const library = ((await kv.get<DeckImageLibrary>(LIBRARY_KEY)) ?? []).filter(p => p.id !== id);

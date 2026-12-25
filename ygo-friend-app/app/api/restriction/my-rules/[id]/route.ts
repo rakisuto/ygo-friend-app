@@ -14,7 +14,7 @@ function findOwn(rules: RestrictionRule[], id: string, memberId: unknown): Restr
   return rule;
 }
 
-// 編集(PIN 不要)。自動保存で呼ばれる
+// 編集。自動保存で呼ばれる
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     const body = await req.json();
@@ -35,7 +35,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 }
 
-// 削除(PIN 不要)。管理者画面の「削除したルール」に移り、そこから元に戻せる。過去の抽選結果の表示は残る
+// 削除。管理者画面の「削除したルール」に移り、そこから元に戻せる。過去の抽選結果の表示は残る
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
     const memberId = req.nextUrl.searchParams.get('memberId');

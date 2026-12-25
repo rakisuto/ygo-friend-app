@@ -124,10 +124,6 @@ function PresetEditModal({
 
 // ── Main page ────────────────────────────────────────────────────────────────
 export default function DeckImageLibraryPage() {
-  const [pin, setPin] = useState('');
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
-
   // このライブラリは大会間で共有。ほかの大会の管理画面から来た場合(?from=202611 など)はそちらへ戻る
   const [backHref, setBackHref] = useState('/tournament/admin/202607');
   useEffect(() => {
@@ -147,27 +143,14 @@ export default function DeckImageLibraryPage() {
       .catch(() => setLibrary([]));
   }, []);
 
-  const handlePinSubmit = () => {
-    if (!pinInput.trim()) return;
-    setPin(pinInput.trim());
-    setPinError('');
-  };
-
-  const handleUnauthorized = () => {
-    setPinError('PINが正しくありません');
-    setPin('');
-    setPinInput('');
-  };
-
   const adminFetch = (url: string, options: RequestInit) =>
     fetch(url, {
       ...options,
-      headers: { 'Content-Type': 'application/json', 'x-admin-pin': pin, ...((options.headers as Record<string, string>) ?? {}) },
+      headers: { 'Content-Type': 'application/json', ...((options.headers as Record<string, string>) ?? {}) },
     });
 
   const handleSaveNew = async (label: string, layers: DeckImageLayer[]) => {
     const res = await adminFetch('/api/tournament/202607/deck-image-library', { method: 'POST', body: JSON.stringify({ label, layers }) });
-    if (res.status === 401) { handleUnauthorized(); return; }
     if (!res.ok) return;
     const preset = await res.json();
     setLibrary(prev => [...(prev ?? []), preset]);
@@ -175,7 +158,6 @@ export default function DeckImageLibraryPage() {
 
   const handleSaveEdit = async (id: string, label: string, layers: DeckImageLayer[]) => {
     const res = await adminFetch('/api/tournament/202607/deck-image-library', { method: 'PATCH', body: JSON.stringify({ id, label, layers }) });
-    if (res.status === 401) { handleUnauthorized(); return; }
     if (!res.ok) return;
     const updated = await res.json();
     setLibrary(prev => (prev ?? []).map(p => p.id === id ? updated : p));
@@ -184,7 +166,6 @@ export default function DeckImageLibraryPage() {
   const handleDelete = async (id: string) => {
     if (!window.confirm('この画像を削除しますか？紐づいているデッキ名の表示も解除されます。')) return;
     const res = await adminFetch('/api/tournament/202607/deck-image-library', { method: 'DELETE', body: JSON.stringify({ id }) });
-    if (res.status === 401) { handleUnauthorized(); return; }
     if (!res.ok) return;
     setLibrary(prev => (prev ?? []).filter(p => p.id !== id));
   };
@@ -194,36 +175,6 @@ export default function DeckImageLibraryPage() {
     return (
       <main style={{ maxWidth: '960px', margin: '0 auto', padding: '2rem 1.5rem' }}>
         <p style={{ color: '#94a3b8' }}>読み込み中...</p>
-      </main>
-    );
-  }
-
-  // ── PIN screen ──
-  if (!pin) {
-    return (
-      <main style={{ maxWidth: '400px', margin: '5rem auto 0', padding: '0 1.5rem' }}>
-        <Card>
-          <h1 style={{ fontSize: '1.375rem', fontWeight: 'bold', marginBottom: '1.5rem', color: '#1e293b' }}>⚙️ 画像ライブラリ管理</h1>
-          {pinError && (
-            <div style={{ background: '#fee2e2', border: '1px solid #fecaca', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', color: '#dc2626', fontSize: '0.875rem' }}>
-              {pinError}
-            </div>
-          )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <input
-              type="password"
-              value={pinInput}
-              onChange={e => setPinInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handlePinSubmit()}
-              placeholder="管理者PIN"
-              autoFocus
-              style={{ border: '1px solid #d1d5db', borderRadius: '8px', padding: '10px 14px', fontSize: '1rem', outline: 'none', color: '#1e293b' }}
-            />
-            <HoverButton onClick={handlePinSubmit} variant="primary" style={{ padding: '10px', fontSize: '0.9375rem' }}>
-              ログイン
-            </HoverButton>
-          </div>
-        </Card>
       </main>
     );
   }

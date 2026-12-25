@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
+import { followUpPath, followUpTasks, isFollowUpPending } from '@/lib/roulette/followup';
 import type { Season } from '@/app/tournament/types';
 import type { Draw, ExcludePrevious, RestrictionRule, RouletteSettings, TournamentRoulette } from '@/lib/roulette/types';
 import { EXCLUDE_PREVIOUS_LABELS, MAX_RULES_PER_PLAYER, MIN_POOL_RULES } from '@/lib/roulette/draw';
 import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { findRouletteTournament } from '@/lib/tournament/registry';
-import { Button, Card, inputStyle, Message, usePinGate } from '../../_components/admin-ui';
+import { Button, Card, inputStyle, Message, adminFetch } from '../../_components/admin-ui';
 
 const sectionTitle: React.CSSProperties = { fontSize: '1rem', fontWeight: 700, color: '#1e293b', marginBottom: '12px' };
 const fieldLabel: React.CSSProperties = { fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '6px', display: 'block' };
@@ -46,7 +47,7 @@ function Radio({ checked, onChange, label, sub }: { checked: boolean; onChange: 
 export default function RouletteAdminPage() {
   const { tournamentId } = useParams<{ tournamentId: string }>();
   const tournament = findRouletteTournament(tournamentId);
-  const { authed, gate, adminFetch } = usePinGate();
+  const router = useRouter();
 
   const [roulette, setRoulette] = useState<TournamentRoulette | null>(null);
   const [season, setSeason] = useState<Season | null | undefined>(undefined);
@@ -71,7 +72,7 @@ export default function RouletteAdminPage() {
     if (!tournament) return;
     try {
       const [r, s, rl] = await Promise.all([
-        adminFetch<TournamentRoulette>(`/api/roulette/${tournament.id}`),
+        adminFetch<TournamentRoulette>(`/api/roulette/${tournament.id}?all=1`),
         fetch(`/api/tournament/${tournament.id}`, { cache: 'no-store' }).then(res => res.json() as Promise<Season | null>),
         fetch('/api/roulette/rules', { cache: 'no-store' }).then(res => res.json() as Promise<RestrictionRule[]>),
       ]);
@@ -90,11 +91,11 @@ export default function RouletteAdminPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tournament?.id, applyRoulette, authed]);
+  }, [tournament?.id, applyRoulette]);
 
   useEffect(() => {
-    if (authed) loadAll();
-  }, [authed, loadAll]);
+    loadAll();
+  }, [loadAll]);
 
   // 新しい抽選の「適用する回」の初期値: まだ抽選が紐付いていない最初の回
   useEffect(() => {
@@ -112,6 +113,7 @@ export default function RouletteAdminPage() {
       const r = await fn();
       applyRoulette(r, new Set(activeRules.map(x => x.id)));
       setNotice(successText);
+      return r;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -122,7 +124,6 @@ export default function RouletteAdminPage() {
   if (!tournament) {
     return <main style={{ maxWidth: '600px', margin: '0 auto', padding: '2rem 1rem' }}><Message text="ルーレットが紐付いていない大会です" kind="error" /></main>;
   }
-  if (!authed) return gate;
   if (season === undefined || !roulette || !settings) {
     return (
       <main style={{ maxWidth: '760px', margin: '0 auto', padding: '2rem 1rem' }}>
@@ -151,6 +152,17 @@ export default function RouletteAdminPage() {
 
   const drawAction = (draw: Draw, body: object, successText: string) =>
     run(() => adminFetch<TournamentRoulette>(`${base}/draws/${draw.id}`, { method: 'PATCH', body: JSON.stringify(body) }), successText);
+
+  const pendingOf = (draw: Draw) => followUpTasks([draw], sessions).filter(x => !x.result);
+
+  /** 発表する。発表した人に「続けて抽選」の縛りがあれば、そのままその抽選へ移る */
+  const reveal = async (draw: Draw, action: 'revealNext' | 'revealAll', successText: string) => {
+    const next = await drawAction(draw, { action }, successText);
+    const before = pendingOf(draw).length;
+    const updated = next?.draws.find(d => d.id === draw.id);
+    const task = updated && pendingOf(updated)[before];
+    if (task) router.push(followUpPath(tournament.id, task));
+  };
 
   return (
     <main style={{ maxWidth: '820px', margin: '0 auto', padding: '1.5rem 1rem 4rem' }}>
@@ -365,6 +377,7 @@ export default function RouletteAdminPage() {
                             {a.ruleIds.map((id, j) => (
                               <span key={`${id}-${j}`} title={draw.ruleSnapshots[id]?.description} style={{ fontSize: '0.8125rem', padding: '3px 10px', borderRadius: '999px', background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
                                 {draw.ruleSnapshots[id]?.name ?? '(不明なルール)'}
+                                {a.followUps?.[id] ? <b> → 🎯 {a.followUps[id].title}</b> : isFollowUpPending(draw.ruleSnapshots[id], a, id) && ' 🎯'}
                               </span>
                             ))}
                           </span>
@@ -391,13 +404,24 @@ export default function RouletteAdminPage() {
                     )}
                   </div>
 
+                  {pendingOf(draw).length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px', padding: '12px', borderRadius: '8px', background: '#fff7ed', border: '1px solid #fdba74' }}>
+                      <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#9a3412' }}>🎯 続けて抽選が必要な縛りがあります</span>
+                      {pendingOf(draw).map(task => (
+                        <Link key={`${task.playerId}-${task.ruleId}`} href={followUpPath(tournament.id, task)} style={{ fontSize: '0.875rem', fontWeight: 700, color: '#2563eb', overflowWrap: 'anywhere' }}>
+                          {task.playerName}さん「{task.ruleName}」を抽選する ▶
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     {draw.status === 'live' && (
                       <>
-                        <Button disabled={busy} onClick={() => drawAction(draw, { action: 'revealNext' }, `${draw.assignments[draw.revealedCount]?.playerName ?? ''}さんを発表しました`)}>
+                        <Button disabled={busy} onClick={() => reveal(draw, 'revealNext', `${draw.assignments[draw.revealedCount]?.playerName ?? ''}さんを発表しました`)}>
                           📣 次のプレイヤーを発表({draw.assignments[draw.revealedCount]?.playerName})
                         </Button>
-                        <Button variant="outline" disabled={busy} onClick={() => drawAction(draw, { action: 'revealAll' }, '全員を発表しました')}>
+                        <Button variant="outline" disabled={busy} onClick={() => reveal(draw, 'revealAll', '全員を発表しました')}>
                           全員まとめて発表
                         </Button>
                       </>
@@ -407,6 +431,7 @@ export default function RouletteAdminPage() {
                         variant="secondary"
                         disabled={busy}
                         onClick={() => {
+                          if (pendingOf(draw).length > 0 && !confirm('まだ終わっていない「続けて抽選」があります。このまま投稿しますか？')) return;
                           if (draw.announcedAt && !confirm('この抽選結果はすでに Discord に投稿しています。もう一度投稿しますか？')) return;
                           run(() => adminFetch<TournamentRoulette>(`${base}/draws/${draw.id}/announce`, { method: 'POST' }), 'Discord に投稿しました');
                         }}

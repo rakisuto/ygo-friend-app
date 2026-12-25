@@ -9,14 +9,6 @@ const KEY = 'tournament:season:202611';
 // 管理画面の「アナウンス」ボタンから呼ばれる。保存済みのデータから文面を作り、Discord に投稿する。
 // (結果の保存は、呼び出し側が先に /api/tournament/202611/session/[sessionId] で済ませる)
 export async function POST(req: NextRequest) {
-  const adminPin = process.env.ADMIN_PIN;
-  if (!adminPin) {
-    return NextResponse.json({ error: 'ADMIN_PIN is not configured on the server' }, { status: 500 });
-  }
-  if (req.headers.get('x-admin-pin') !== adminPin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
   let body: { sessionId?: unknown; matchNumber?: unknown; kind?: unknown };
   try {
     body = await req.json();

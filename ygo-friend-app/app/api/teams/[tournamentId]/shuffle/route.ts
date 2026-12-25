@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomInt } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
-import { requireAdmin } from '@/lib/auth';
 import { getSeason, withLock } from '@/lib/roulette/store';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import {
@@ -15,15 +14,13 @@ type Params = { params: { tournamentId: string } };
 const random = (max: number) => randomInt(max);
 
 /**
- * あみだくじの操作(管理者のみ)
+ * あみだくじの操作
  * - prepare: くじを用意する(まだ始まらない) / cancel: 準備をやめる
  * - seat   : seat 番目の線に playerId の人を置く(null で空ける。ほかの線にいた人なら入れ替える)
  * - fill   : まだ線を選んでいない人を、空いている線にランダムに置く
  * - start  : 始める(全員の線が決まっているときだけ)。たどり終わったら大会に反映される
  */
 export async function POST(req: NextRequest, { params }: Params) {
-  const denied = requireAdmin(req);
-  if (denied) return denied;
   try {
     const t = resolveTournament(params.tournamentId);
     const body = await req.json().catch(() => ({}));

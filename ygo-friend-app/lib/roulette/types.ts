@@ -7,12 +7,43 @@ export interface RestrictionRule {
   description: string;
   /** 削除済み(論理削除)。過去の抽選結果の表示は、抽選時点の内容で残る */
   archived?: boolean;
+  /** これが付いた縛りが選ばれたら、続けて別のルーレットを回して中身を決める */
+  followUp?: FollowUpSetting;
   /** 登録したメンバーの ID(管理者が登録したルールにはない) */
   memberId?: string;
   /** 登録したメンバーの名前(表示用。メンバーが外れても残る) */
   proposedBy?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface FollowUpSetting {
+  /** 続けて回すルーレットのリスト。未指定なら回すときに選ぶ */
+  listId?: string;
+}
+
+/** 続けて回したルーレットの結果(例: 「全種族」のリストで出た「ドラゴン族」) */
+export interface FollowUpResult {
+  spinId: string;
+  listName: string;
+  title: string;
+  description: string;
+}
+
+/** 続けて行う抽選1件(だれの、どの縛りの分か) */
+export interface FollowUpTask {
+  drawId: string;
+  sessionId?: string;
+  sessionLabel: string;
+  /** 縛り自体もルーレット(円盤)で決めたか。false なら縛りルール抽選 */
+  fromWheel: boolean;
+  playerId: string;
+  playerName: string;
+  ruleId: string;
+  ruleName: string;
+  ruleDescription: string;
+  listId?: string;
+  result?: FollowUpResult;
 }
 
 /** ルールを提出するメンバー(管理画面で登録する) */
@@ -61,6 +92,7 @@ export interface RouletteSettings {
 export interface RuleSnapshot {
   name: string;
   description: string;
+  followUp?: FollowUpSetting;
 }
 
 export interface Assignment {
@@ -68,6 +100,8 @@ export interface Assignment {
   /** プレイヤーIDが変わったとき(シーズンの再生成など)の照合・表示用 */
   playerName: string;
   ruleIds: string[];
+  /** 続けて行った抽選の結果(ルールの ID ごと) */
+  followUps?: Record<string, FollowUpResult>;
 }
 
 export interface Draw {

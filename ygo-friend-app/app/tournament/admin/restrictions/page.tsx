@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { Member, RestrictionRule } from '@/lib/roulette/types';
+import type { FollowUpSetting, Member, RestrictionRule } from '@/lib/roulette/types';
+import type { WheelList } from '@/lib/wheel/types';
 import { MAX_RULES, MIN_POOL_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
-import { Button, Card, inputStyle, Message, usePinGate } from '../_components/admin-ui';
+import { Button, Card, inputStyle, Message, adminFetch } from '../_components/admin-ui';
 import { MemberSection } from './sections';
 
 
@@ -63,8 +64,38 @@ function RuleForm({
   );
 }
 
+/** 「続けて抽選する」のチェックと、続けて回すルーレットのリスト */
+function FollowUpField({ rule, lists, onChange }: { rule: RestrictionRule; lists: WheelList[]; onChange: (followUp: FollowUpSetting | null, text: string) => void }) {
+  const on = Boolean(rule.followUp);
+  const listId = rule.followUp?.listId ?? '';
+  const missing = Boolean(listId) && !lists.some(l => l.id === listId);
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '6px 10px', flexWrap: 'wrap', marginTop: '8px', fontSize: '0.8125rem' }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '32px', cursor: 'pointer', color: on ? '#b45309' : '#475569', fontWeight: on ? 700 : 400 }}>
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={e => onChange(e.target.checked ? {} : null, e.target.checked ? '選ばれたら続けて抽選します。回すルーレットを選んでください' : '続けて抽選しないようにしました')}
+          style={{ width: '18px', height: '18px' }}
+        />
+        🎯 選ばれたら続けて抽選する
+      </label>
+      {on && (
+        <select
+          aria-label="続けて回すルーレット"
+          value={missing ? '' : listId}
+          onChange={e => onChange(e.target.value ? { listId: e.target.value } : {}, `続けて回すルーレットを「${lists.find(l => l.id === e.target.value)?.name ?? '回すときに選ぶ'}」にしました`)}
+          style={{ minHeight: '32px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8125rem', background: '#fff', color: '#1e293b', maxWidth: '100%' }}
+        >
+          <option value="">{missing ? '(リストが削除されています)' : '回すときに選ぶ'}</option>
+          {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
 export default function RestrictionRulesPage() {
-  const { authed, gate, adminFetch } = usePinGate();
   const [rules, setRules] = useState<RestrictionRule[] | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,21 +104,24 @@ export default function RestrictionRulesPage() {
   const [showArchived, setShowArchived] = useState(false);
 
   const [members, setMembers] = useState<Member[]>([]);
+  const [lists, setLists] = useState<WheelList[]>([]);
 
   const load = () =>
     Promise.all([
       fetch('/api/roulette/rules', { cache: 'no-store' }).then(r => r.json()),
       fetch('/api/restriction/members', { cache: 'no-store' }).then(r => r.json()),
+      fetch('/api/wheel/lists', { cache: 'no-store' }).then(r => r.json()),
     ])
-      .then(([r, m]) => {
+      .then(([r, m, l]) => {
+        setLists(Array.isArray(l) ? l : []);
         setRules(Array.isArray(r) ? r : []);
         setMembers(Array.isArray(m) ? m : []);
       })
       .catch(() => setError('ルールを読み込めませんでした'));
 
   useEffect(() => {
-    if (authed) load();
-  }, [authed]);
+    load();
+  }, []);
 
   const active = useMemo(() => (rules ?? []).filter(r => !r.archived), [rules]);
   const archived = useMemo(() => (rules ?? []).filter(r => r.archived), [rules]);
@@ -109,8 +143,6 @@ export default function RestrictionRulesPage() {
     }
   };
 
-  if (!authed) return gate;
-
   return (
     <main style={{ maxWidth: '760px', margin: '0 auto', padding: '1.5rem 1rem 4rem' }}>
       <div style={{ marginBottom: '16px' }}>
@@ -118,6 +150,8 @@ export default function RestrictionRulesPage() {
         <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#1e293b', marginTop: '8px' }}>⛓️ 縛りルール管理</h1>
         <p style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '4px', lineHeight: 1.7 }}>
           ここで登録したルールは全大会共通で使えます。大会ごとに使うルールは、各大会の「縛りルール抽選」画面で選びます(最低{MIN_POOL_RULES}個)。
+          <br />
+          「選ばれた種族の…」のように別の抽選で中身が決まる縛りは、「続けて抽選する」にチェックを入れてください。回すルーレットは<Link href="/tournament/admin/wheel-lists" style={{ color: '#2563eb' }}>「ルーレットのリスト」</Link>で作れます。
         </p>
       </div>
 
@@ -196,6 +230,13 @@ export default function RestrictionRulesPage() {
                             {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                           </select>
                         </label>
+                        <FollowUpField
+                          rule={rule}
+                          lists={lists}
+                          onChange={(followUp, text) =>
+                            run(() => adminFetch('/api/roulette/rules', { method: 'PUT', body: JSON.stringify({ id: rule.id, followUp }) }), `「${rule.name}」: ${text}`).catch(() => {})
+                          }
+                        />
                       </div>
                       <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
                         <Button variant="outline" onClick={() => setEditingId(rule.id)} style={{ padding: '6px 10px' }}>✏️</Button>

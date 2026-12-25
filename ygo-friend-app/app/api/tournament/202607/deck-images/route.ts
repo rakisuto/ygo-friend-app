@@ -15,13 +15,6 @@ export async function GET() {
 }
 
 export async function PATCH(req: NextRequest) {
-  const adminPin = process.env.ADMIN_PIN;
-  if (!adminPin) {
-    return NextResponse.json({ error: 'ADMIN_PIN is not configured on the server' }, { status: 500 });
-  }
-  if (req.headers.get('x-admin-pin') !== adminPin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
   try {
     const { deckName, presetId } = await req.json() as { deckName: string; presetId: string | null };
     const current = (await kv.get<DeckImageMap>(KEY)) ?? {};
