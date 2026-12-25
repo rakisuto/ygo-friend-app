@@ -29,7 +29,7 @@ export default function TournamentListPage() {
             次回大会(仮)
           </div>
           <div style={{ fontSize: '0.8125rem', color: '#94a3b8', marginTop: '4px' }}>
-            4人総当たり戦 / 縛りルール抽選・大会結果・プレイヤー成績・総合成績
+            個人戦・チーム戦 / 縛りルール抽選・大会結果・プレイヤー成績・総合成績
           </div>
         </Link>
         <Link

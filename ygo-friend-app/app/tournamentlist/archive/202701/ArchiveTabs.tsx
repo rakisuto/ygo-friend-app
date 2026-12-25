@@ -7,6 +7,7 @@ import DescriptionTabContent from '../202607/DescriptionTabContent';
 import RoundRobinSessionTabs from '../202611/RoundRobinSessionTabs';
 import PlayerStatsContent from '../202611/PlayerStatsContent';
 import OverallStatsContent from '../202611/OverallStatsContent';
+import TeamScoreboard from '../../components/TeamScoreboard';
 import RestrictionTab from '../../components/restriction/RestrictionTab';
 import SessionRestrictionCard from '../../components/restriction/SessionRestrictionCard';
 import { useLiveRoulette } from '../../components/restriction/useLiveRoulette';
@@ -96,7 +97,10 @@ export default function ArchiveTabs({ season, activeTab, deckImages, deckImageLi
 
       {/* タブコンテンツ */}
       {activeTab === 'description' && <DescriptionTabContent description={season.description} />}
-      {activeTab === 'restriction' && <RestrictionTab roulette={roulette} players={season.players} sessions={season.sessions} />}
+      {activeTab === 'restriction' && <RestrictionTab roulette={roulette} season={season} />}
+      {(activeTab === 'result' || activeTab === 'overall') && (
+        <TeamScoreboard season={statSeason} tournamentId={TOURNAMENT_ID} showSessions={activeTab === 'overall'} />
+      )}
       {activeTab === 'result' && (
         <RoundRobinSessionTabs
           season={viewSeason}
@@ -108,7 +112,7 @@ export default function ArchiveTabs({ season, activeTab, deckImages, deckImageLi
             return draws.length > 0 ? (
               <>
                 {draws.map(draw => (
-                  <SessionRestrictionCard key={draw.id} draw={draw} myName={myName} onOpenTab={() => handleTabChange('restriction')} />
+                  <SessionRestrictionCard key={draw.id} draw={draw} season={season} myName={myName} onOpenTab={() => handleTabChange('restriction')} />
                 ))}
               </>
             ) : null;

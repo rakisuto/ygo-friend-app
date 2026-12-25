@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Season, DeckImageMap, DeckImageLibrary } from '@/app/tournament/types';
 import DeckImageFrame from '@/app/tournament/components/DeckImageFrame';
+import { isTeamBattle, TEAM_COLORS } from '@/lib/tournament/team';
 import { computePointStandings, matchPoints } from '@/lib/tournament/points';
 
 const glass: React.CSSProperties = {
@@ -43,7 +44,7 @@ const tdStyle: React.CSSProperties = {
   overflow: 'hidden',
 };
 
-function PlayerCell({ name, iconPath, won }: { name?: string; iconPath?: string; won?: boolean }) {
+function PlayerCell({ name, iconPath, won, teamColor }: { name?: string; iconPath?: string; won?: boolean; teamColor?: string }) {
   if (!name) return <span style={{ color: 'rgba(148,163,184,0.4)' }}>—</span>;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
@@ -58,6 +59,7 @@ function PlayerCell({ name, iconPath, won }: { name?: string; iconPath?: string;
           fontWeight: won ? 700 : 400,
           maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', wordBreak: 'break-word',
           lineHeight: 1.2, textAlign: 'center',
+          borderBottom: teamColor ? `2px solid ${teamColor}` : undefined,
         }}
       >
         {name}
@@ -89,7 +91,11 @@ export default function RoundRobinSessionTabs({ season, statSeason, deckImages, 
       .sort((a, b) => season.players.findIndex(p => p.id === a) - season.players.findIndex(p => p.id === b))
       .map(id => playerMap[id])
       .join(' vs ');
+  // チーム戦ではチームの色、個人戦では人ごとの色
+  const teamBattle = isTeamBattle(season);
   const accentOf = (playerId: string) => {
+    const team = season.players.find(p => p.id === playerId)?.team;
+    if (teamBattle && team) return TEAM_COLORS[team].accent;
     const idx = season.players.findIndex(p => p.id === playerId);
     return PLAYER_ACCENTS[idx % PLAYER_ACCENTS.length];
   };
@@ -292,6 +298,7 @@ export default function RoundRobinSessionTabs({ season, statSeason, deckImages, 
                               name={playerMap[match.firstPlayerId]}
                               iconPath={playerIconMap[match.firstPlayerId]}
                               won={firstWon}
+                              teamColor={teamBattle ? accentOf(match.firstPlayerId) : undefined}
                             />
                           </td>
                           <td style={{ ...tdStyle, padding: '4px 3px' }}>
@@ -307,6 +314,7 @@ export default function RoundRobinSessionTabs({ season, statSeason, deckImages, 
                               name={playerMap[match.secondPlayerId]}
                               iconPath={playerIconMap[match.secondPlayerId]}
                               won={secondWon}
+                              teamColor={teamBattle ? accentOf(match.secondPlayerId) : undefined}
                             />
                           </td>
                           <td style={{ ...tdStyle, padding: '4px 3px' }}>

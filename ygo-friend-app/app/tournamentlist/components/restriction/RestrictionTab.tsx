@@ -2,19 +2,20 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import type { Player, Session } from '@/app/tournament/types';
+import type { Season } from '@/app/tournament/types';
+import { groupByTeam } from '@/lib/tournament/team';
 import type { PublicRoulette } from '@/lib/roulette/types';
-import { glass, RuleChip, useMyPlayerName } from './shared';
+import { glass, RuleChip, TeamHeading, useMyPlayerName } from './shared';
 import DrawCard, { formatDate } from './DrawCard';
 
 interface Props {
   roulette: PublicRoulette | null;
-  players: Player[];
-  sessions: Session[];
+  season: Season;
 }
 
 /** 公開ページの「縛りルール」タブ */
-export default function RestrictionTab({ roulette, players, sessions }: Props) {
+export default function RestrictionTab({ roulette, season }: Props) {
+  const { players, sessions } = season;
   const [myName, setMyName] = useMyPlayerName();
   const [view, setView] = useState<'draw' | 'player'>('draw');
   const draws = roulette?.draws ?? [];
@@ -74,14 +75,14 @@ export default function RestrictionTab({ roulette, players, sessions }: Props) {
 
       {view === 'draw' && latest && (
         <>
-          <DrawCard draw={latest} myName={myName} sessionText={sessionText(latest.sessionId)} highlight />
+          <DrawCard draw={latest} season={season} myName={myName} sessionText={sessionText(latest.sessionId)} highlight />
           {older.length > 0 && (
             <div>
               <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'rgba(255,255,255,0.85)', margin: '8px 0', textShadow: '0 1px 3px rgba(0,0,0,0.6)' }}>
                 これまでの抽選
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {older.map(d => <DrawCard key={d.id} draw={d} myName={myName} sessionText={sessionText(d.sessionId)} />)}
+                {older.map(d => <DrawCard key={d.id} draw={d} season={season} myName={myName} sessionText={sessionText(d.sessionId)} />)}
               </div>
             </div>
           )}
@@ -89,8 +90,12 @@ export default function RestrictionTab({ roulette, players, sessions }: Props) {
       )}
 
       {view === 'player' && draws.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {groupByTeam(season, players, p => p).map(group => (
+        <div key={group.label ?? 'all'}>
+        <TeamHeading team={group.team} label={group.label} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
-          {[...players]
+          {[...group.items]
             .sort((a, b) => Number(b.name === myName) - Number(a.name === myName))
             .map(p => {
               const rows = [...draws].reverse().flatMap(d => {
@@ -122,6 +127,9 @@ export default function RestrictionTab({ roulette, players, sessions }: Props) {
                 </div>
               );
             })}
+        </div>
+        </div>
+        ))}
         </div>
       )}
     </div>

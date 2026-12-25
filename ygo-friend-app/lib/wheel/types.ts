@@ -1,5 +1,7 @@
 // ルーレット(円盤)の型。縛りルールの「自動抽選」とは別に、管理者がメンバーごとに1回ずつ回す
 
+import type { SeasonMode, TeamKey } from '@/app/tournament/types';
+
 /** リストの1項目 */
 export interface WheelItem {
   id: string;
@@ -94,7 +96,9 @@ export interface PublicWheel {
   current?: WheelSpin;
   board?: WheelBoard;
   lists: { id: string; name: string; count: number }[];
-  players: { id: string; name: string }[];
+  players: { id: string; name: string; team?: TeamKey }[];
+  mode?: SeasonMode;
+  teamNames?: Record<TeamKey, string>;
   sessions: { id: string; label: string; date: string }[];
   /** サーバーの現在時刻(ミリ秒)。回転の経過時間を端末の時計に左右されずに計算するため */
   serverNow: number;

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Assignment, PublicDraw } from '@/lib/roulette/types';
-import { glass, RuleChip } from './shared';
+import { groupByTeam, type TeamSource } from '@/lib/tournament/team';
+import { glass, RuleChip, TeamHeading } from './shared';
 import SpinningReel from './SpinningReel';
 
 function prefersReducedMotion(): boolean {
@@ -46,9 +47,10 @@ export function formatDate(dateStr?: string) {
 }
 
 export default function DrawCard({
-  draw, myName, sessionText, highlight = false,
+  draw, season, myName, sessionText, highlight = false,
 }: {
   draw: PublicDraw;
+  season?: TeamSource;
   myName: string;
   sessionText?: string;
   highlight?: boolean;
@@ -61,6 +63,15 @@ export default function DrawCard({
   // 自分の結果を一番上に
   const assignments = [...draw.assignments].sort((a, b) => Number(b.playerName === myName) - Number(a.playerName === myName));
   const live = draw.status === 'live';
+  // 発表済み・未発表の人を合わせて、チーム戦ならチーム別に並べる
+  const groups = groupByTeam(
+    season,
+    [
+      ...assignments.map(a => ({ id: a.playerId, name: a.playerName, assignment: a, pendingIndex: -1 })),
+      ...draw.pendingPlayerNames.map((name, i) => ({ id: undefined, name, assignment: undefined, pendingIndex: i })),
+    ],
+    e => e
+  );
 
   return (
     <div style={{ ...glass, padding: '16px', border: highlight ? '1px solid rgba(250,204,21,0.45)' : glass.border }}>
@@ -80,8 +91,13 @@ export default function DrawCard({
         )}
       </div>
 
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {groups.map(group => (
+      <div key={group.label ?? 'all'}>
+      <TeamHeading team={group.team} label={group.label} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
-        {assignments.map(a => {
+        {group.items.map(({ assignment: a }) => {
+          if (!a) return null;
           const k = keyOf(draw.id, a);
           const spinning = animating.has(k) && !finished.has(k);
           const mine = a.playerName === myName;
@@ -116,7 +132,7 @@ export default function DrawCard({
           );
         })}
 
-        {draw.pendingPlayerNames.map((name, i) => (
+        {group.items.filter(e => !e.assignment).map(({ name, pendingIndex: i }) => (
           <div
             key={`pending-${name}-${i}`}
             style={{
@@ -133,6 +149,9 @@ export default function DrawCard({
             </div>
           </div>
         ))}
+      </div>
+      </div>
+      ))}
       </div>
     </div>
   );

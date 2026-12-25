@@ -1,13 +1,17 @@
+import { groupByTeam, type TeamSource } from '@/lib/tournament/team';
 import type { Draw } from './types';
 
 const DISCORD_LIMIT = 1900;
 
 /** 抽選結果を Discord に投稿する文面(全員発表済みの抽選だけ) */
-export function buildDrawAnnouncement(draw: Draw, pageUrl?: string): string {
+export function buildDrawAnnouncement(draw: Draw, pageUrl?: string, season?: TeamSource): string {
   const lines: string[] = [`🎰 **${draw.label}** 抽選結果`, ''];
-  for (const a of draw.assignments) {
-    const names = a.ruleIds.map(id => draw.ruleSnapshots[id]?.name ?? '(不明なルール)');
-    lines.push(`・**${a.playerName}**：${names.join(' / ')}`);
+  for (const group of groupByTeam(season, draw.assignments, a => ({ id: a.playerId, name: a.playerName }))) {
+    if (group.label) lines.push(`【${group.label}】`);
+    for (const a of group.items) {
+      const names = a.ruleIds.map(id => draw.ruleSnapshots[id]?.name ?? '(不明なルール)');
+      lines.push(`・**${a.playerName}**：${names.join(' / ')}`);
+    }
   }
   // ルールの説明(出たルールだけ、1回ずつ)
   const shown = Array.from(new Set(draw.assignments.flatMap(a => a.ruleIds)));

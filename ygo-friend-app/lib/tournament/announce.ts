@@ -1,5 +1,6 @@
 import type { Match, Season, DeckImageMap, DeckImageLibrary } from '@/app/tournament/types';
 import { computePointStandings, isConfirmed, matchPoints, winnerSide } from './points';
+import { computeTeamStandings } from './team';
 import { matchIssues } from './readiness';
 
 export type AnnounceKind = 'start' | 'result';
@@ -59,11 +60,18 @@ export function buildAnnouncement(
     `${RANK_MEDAL[row.rank] ?? '▫️'} ${row.rank}位　${row.playerName}　${row.points}点（${row.wins}勝${row.losses}敗）`
   );
 
+  // チーム戦なら、チームの点数を順位の前に添える
+  const teamScore = computeTeamStandings(season);
+  const teamLines = teamScore
+    ? ['🤝 チーム得点', ...teamScore.teams.map(t => `${t.team === teamScore.leader ? '👑' : '▫️'} ${t.label}　${t.points}点（${t.wins}勝${t.losses}敗）`), '']
+    : [];
+
   const next = sorted[idx + 1];
   if (next) {
     const content = [
       resultLine,
       '',
+      ...teamLines,
       '🏆 現在の順位（勝ち点）',
       ...standingLines,
       '',
@@ -85,6 +93,7 @@ export function buildAnnouncement(
     `📋 本日の結果（${session.label}）`,
     ...todayLines,
     '',
+    ...teamLines,
     '🏆 総合順位（勝ち点・本日時点）',
     ...standingLines,
   ].join('\n');

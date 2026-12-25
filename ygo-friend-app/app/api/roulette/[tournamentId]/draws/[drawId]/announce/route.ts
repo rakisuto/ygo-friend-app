@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth';
 import { postToDiscord } from '@/lib/discord';
-import { getRoulette, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
+import { getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
 import { buildDrawAnnouncement } from '@/lib/roulette/announce';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (draw.status !== 'done') throw new RouletteError('全員の発表が終わってから投稿してください');
 
     const pageUrl = `${req.nextUrl.origin}${t.archivePath}?tab=restriction`;
-    const posted = await postToDiscord(buildDrawAnnouncement(draw, pageUrl));
+    const posted = await postToDiscord(buildDrawAnnouncement(draw, pageUrl, (await getSeason(t)) ?? undefined));
     if (!posted.ok) throw new RouletteError(posted.error, 502);
 
     const saved = await withLock(ROULETTE_LOCK(t.id), async () => {

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { TeamKey } from '@/app/tournament/types';
+import { TEAM_COLORS } from '@/lib/tournament/team';
 import type { RuleSnapshot } from '@/lib/roulette/types';
 
 export const glass: React.CSSProperties = {
@@ -11,6 +13,17 @@ export const glass: React.CSSProperties = {
   borderRadius: '14px',
   boxShadow: '0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08)',
 };
+
+/** チーム別にまとめたときの見出し(個人戦では何も出さない) */
+export function TeamHeading({ team, label }: { team: TeamKey | null; label: string | null }) {
+  if (!label) return null;
+  const color = team ? TEAM_COLORS[team].accent : 'rgba(148,163,184,0.9)';
+  return (
+    <div style={{ fontSize: '0.8125rem', fontWeight: 800, color, borderLeft: `4px solid ${color}`, paddingLeft: '8px', marginBottom: '8px', overflowWrap: 'anywhere' }}>
+      {label}
+    </div>
+  );
+}
 
 const MY_NAME_KEY = 'ygo:myPlayerName';
 
