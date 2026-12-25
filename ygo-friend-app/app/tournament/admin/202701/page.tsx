@@ -6,6 +6,7 @@ import { generateCoinTossSeason } from '@/lib/tournament/generator';
 import type { Match, Season, SeasonMode, TeamKey, DeckImageMap, DeckImageLibrary, DeckImageLayer } from '../../types';
 import SessionTabs from '../../components/SessionTabs';
 import TeamSettingsCard from '../_components/TeamSettingsCard';
+import ResetTournamentCard from '../_components/ResetTournamentCard';
 import { isTeamBattle, TEAM_KEYS, teamLabel } from '@/lib/tournament/team';
 
 type Mode = 'view' | 'generate';
@@ -362,6 +363,13 @@ export default function AdminPage() {
     }
   };
 
+  const handleReset = () => {
+    setSeason(null);
+    setDescription('');
+    setEditingInfo(false);
+    setMode('view');
+  };
+
   // ── Loading ──
   if (season === undefined) {
     return (
@@ -460,6 +468,9 @@ export default function AdminPage() {
         >
           {generating ? '生成中...' : '🎯 スケジュールを生成・保存'}
         </HoverButton>
+
+        {/* 大会を削除したあとも縛りの抽選結果などは残るので、ここからも消せるようにする */}
+        {!season && <ResetTournamentCard tournamentId="202701" season={null} onReset={handleReset} />}
       </main>
     );
   }
@@ -673,6 +684,8 @@ export default function AdminPage() {
         </p>
       </Card>
 
+      <ResetTournamentCard tournamentId="202701" season={season} onReset={handleReset} />
+
       {/* Delete confirmation modal */}
       {showDeleteConfirm && (
         <div
@@ -687,7 +700,7 @@ export default function AdminPage() {
               🗑️ スケジュールを削除
             </h2>
             <p style={{ color: '#475569', fontSize: '0.9375rem', marginBottom: '8px' }}>
-              <strong>{season.name}</strong> のすべてのデータを削除します。
+              <strong>{season.name}</strong> の参加者・試合結果・チーム分けを削除します。縛りの抽選結果とルーレットの記録は残ります(まとめて消すときは「大会データを初期化」を使ってください)。
             </p>
             <p style={{ color: '#ef4444', fontSize: '0.875rem', marginBottom: '24px' }}>
               この操作は取り消せません。
