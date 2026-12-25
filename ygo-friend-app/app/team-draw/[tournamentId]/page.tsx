@@ -7,7 +7,10 @@ import { isTeamBattle, TEAM_COLORS, TEAM_KEYS, teamLabel } from '@/lib/tournamen
 import { drawFinished, teamOfStart, traceProgress } from '@/lib/team/amida';
 import type { AmidaStyle, PublicTeams } from '@/lib/team/types';
 import { adminFetch, OperatorPanelButton, useOperatorPanel } from '@/app/tournament/admin/_components/admin-ui';
-import { playFanfare, playStart, playTick, unlockAudio } from '@/app/wheel/_components/sound';
+import { playDecide, playStart, unlockAudio } from '@/app/wheel/_components/sound';
+import BgmControl from '@/app/wheel/_components/BgmControl';
+import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
+import { useConfirm } from '@/app/tournament/admin/_components/useConfirm';
 import AmidaSvg, { AmidaPrepSvg } from '../_components/AmidaSvg';
 
 const POLL_MS = 2000;
@@ -31,6 +34,8 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [soundOn, setSoundOn] = useState(true);
+  const icons = usePlayerIcons();
+  const { ask, dialog } = useConfirm();
 
   const receive = useCallback((next: PublicTeams) => {
     clockOffset.current = next.serverNow - Date.now();
@@ -74,8 +79,7 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
       const t = Date.now() + clockOffset.current;
       const count = draw.players.filter((_, i) => traceProgress(draw.style, i, t - draw.startedAt) >= 1).length;
       if (soundOn && arrived >= 0 && count > arrived) {
-        if (count === draw.players.length) playFanfare();
-        else playTick();
+        playDecide(count === draw.players.length);
       }
       arrived = count;
       setNow(t);
@@ -87,8 +91,8 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draw?.id, running, soundOn]);
 
-  const start = () => {
-    if (data && isTeamBattle(data) && !confirm('スタートすると、いまのチームは変わり、対戦カードも組み直されます。\n(入力済みの試合は消えません)\nスタートしますか？')) return;
+  const start = async () => {
+    if (data && isTeamBattle(data) && !(await ask('スタートすると、いまのチームは変わり、対戦カードも組み直されます。\n(入力済みの試合は消えません)\nスタートしますか？', { okLabel: 'スタート' }))) return;
     act({ action: 'start', style });
   };
 
@@ -124,6 +128,7 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
 
   return (
     <main className="page-main" style={{ maxWidth: '720px' }}>
+      {dialog}
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
         <h1 style={{ fontSize: 'clamp(1.4rem, 5vw, 1.8rem)', fontWeight: 'bold', color: '#1e293b' }}>🪜 チーム分け</h1>
         <Link href={tournament.archivePath} style={{ fontSize: '0.8125rem', color: '#2563eb' }}>大会ページ ▶</Link>
@@ -139,7 +144,8 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
         </div>
       ) : data && (
         <>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+            <BgmControl />
             <button
               type="button"
               aria-pressed={soundOn}
@@ -159,13 +165,13 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
           <div style={{ ...card, marginBottom: '16px' }}>
             {prep ? (
               <>
-                <AmidaPrepSvg names={prep.seats.map(nameOf)} />
+                <AmidaPrepSvg names={prep.seats.map(nameOf)} icons={icons} />
                 <p aria-live="polite" style={{ textAlign: 'center', fontSize: '0.875rem', fontWeight: 700, color: '#475569', marginTop: '8px', overflowWrap: 'anywhere' }}>
                   {waiting.length > 0 ? `線を選んでいます(まだの人: ${waiting.map(p => p.name).join('・')})` : '全員の線が決まりました。まもなくスタートします'}
                 </p>
               </>
             ) : draw ? (
-              <AmidaSvg draw={draw} elapsedMs={elapsed} teamNames={data.teamNames} />
+              <AmidaSvg draw={draw} elapsedMs={elapsed} teamNames={data.teamNames} icons={icons} />
             ) : (
               <p style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.875rem', padding: '32px 0' }}>あみだくじはまだ行われていません。</p>
             )}
@@ -185,12 +191,24 @@ export default function TeamDrawPage({ params }: { params: { tournamentId: strin
                   <div style={{ fontWeight: 800, color: c.solid, marginBottom: '8px', overflowWrap: 'anywhere' }}>{teamLabel(data, team)}</div>
                   {list.length === 0
                     ? <div style={{ color: '#94a3b8', fontSize: '0.875rem' }}>{running ? '抽選中...' : '未定'}</div>
-                    : list.map(p => <div key={p.id} style={{ fontWeight: 700, color: '#1e293b', lineHeight: 1.8, overflowWrap: 'anywhere' }}>{p.name}</div>)}
+                    : list.map(p => <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0', fontWeight: 700, color: '#1e293b' }}>
+                        <PlayerIcon name={p.name} layers={icons[p.name]} size={36} />
+                        <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{p.name}</span>
+                      </div>)}
                 </div>
               );
             })}
           </div>}
         </>
+      )}
+
+      {panelOpen && draw && !running && !prep && (
+        <Link
+          href={`/tournament/admin/${tournament.id}`}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '52px', marginBottom: '16px', borderRadius: '12px', background: '#2563eb', color: '#fff', fontSize: '1.0625rem', fontWeight: 800, textDecoration: 'none' }}
+        >
+          ◀ 管理画面に戻る
+        </Link>
       )}
 
       <OperatorPanelButton open={panelOpen} onChange={setPanelOpen} />

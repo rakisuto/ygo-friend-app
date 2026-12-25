@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { Season } from '@/app/tournament/types';
 import { computeTeamStandings, TEAM_COLORS, TEAM_KEYS } from '@/lib/tournament/team';
+import PlayerName from '@/app/components/PlayerName';
 import { glass } from './restriction/shared';
 
 /** チーム戦の得点表。season は確定済みの試合だけでなくてもよい(集計側で絞る)。個人戦なら何も出さない */
@@ -41,8 +42,8 @@ export default function TeamScoreboard({ season, tournamentId, showSessions = fa
               </div>
               <div style={{ textAlign: 'center', fontSize: '0.75rem', color: 'rgba(203,213,225,0.9)', marginBottom: '10px' }}>{t.wins}勝{t.losses}敗</div>
               {t.members.map(m => (
-                <div key={m.playerId} style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', fontSize: '0.8125rem', color: 'rgba(226,232,240,0.95)', padding: '4px 0', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{m.playerName}</span>
+                <div key={m.playerId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '0.8125rem', color: 'rgba(226,232,240,0.95)', padding: '4px 0', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                  <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}><PlayerName name={m.playerName} size={24} /></span>
                   <span style={{ fontWeight: 700, flexShrink: 0 }}>{m.points}点</span>
                 </div>
               ))}

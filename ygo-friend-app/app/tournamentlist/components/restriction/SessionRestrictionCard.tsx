@@ -2,6 +2,7 @@
 
 import type { PublicDraw } from '@/lib/roulette/types';
 import { groupByTeam, type TeamSource } from '@/lib/tournament/team';
+import PlayerName from '@/app/components/PlayerName';
 import { RuleChip, TeamHeading } from './shared';
 
 /** 「大会結果」タブで、その回に適用する縛りを試合表の上に出すカード */
@@ -42,7 +43,7 @@ export default function SessionRestrictionCard({ draw, season, myName, onOpenTab
             return (
               <div key={a.playerId}>
                 <div style={{ fontSize: '0.75rem', fontWeight: 700, color: mine ? '#bfdbfe' : 'rgba(226,232,240,0.9)', marginBottom: '4px', overflowWrap: 'anywhere' }}>
-                  {a.playerName}{mine && '(あなた)'}
+                  <PlayerName name={a.playerName} size={24} />{mine && '(あなた)'}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   {a.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} result={a.followUps?.[id]} compact />)}

@@ -3,6 +3,7 @@
 import type { Season } from '@/app/tournament/types';
 import { computeDeckUsage } from '@/lib/tournament/stats';
 import { isTeamBattle, TEAM_COLORS, teamLabel } from '@/lib/tournament/team';
+import PlayerName from '@/app/components/PlayerName';
 import { computePointStandings } from '@/lib/tournament/points';
 
 const RANK_BADGE: Record<number, { label: string; glow: string }> = {
@@ -107,7 +108,7 @@ export default function OverallStatsContent({ season }: Props) {
                       )}
                     </td>
                     <td style={{ padding: '12px', fontWeight: row.rank === 1 ? 800 : 500, color: row.rank === 1 ? '#fde68a' : 'rgba(226,232,240,0.95)', fontSize: '1rem' }}>
-                      {row.playerName}
+                      <PlayerName name={row.playerName} size={18} />
                       {team && <span style={{ display: 'block', fontSize: '0.6875rem', fontWeight: 700, color: TEAM_COLORS[team].accent }}>{teamLabel(season, team)}</span>}
                     </td>
                     <td style={{ padding: '10px', textAlign: 'center', fontWeight: 800, color: '#fde68a', fontSize: '1.25rem' }}>{row.points}</td>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { Season, SeasonMode, TeamKey } from '../../types';
 import { computeTeamStandings, isSameTeamMatch, isTeamBattle, TEAM_COLORS, TEAM_KEYS, TEAM_NAME_MAX, teamLabel } from '@/lib/tournament/team';
+import PlayerName from '@/app/components/PlayerName';
 import { Button, Card, inputStyle, Message } from './admin-ui';
 
 const label: React.CSSProperties = { display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '8px' };
@@ -98,7 +99,7 @@ export default function TeamSettingsCard({ tournamentId, season, onSave }: {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
             {season.players.map(p => (
               <div key={p.id} role="radiogroup" aria-label={`${p.name}のチーム`} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ flex: '1 1 110px', fontSize: '0.9375rem', fontWeight: 600, color: '#1e293b', overflowWrap: 'anywhere' }}>{p.name}</span>
+                <span style={{ flex: '1 1 110px', fontSize: '0.9375rem', fontWeight: 600, color: '#1e293b', overflowWrap: 'anywhere' }}><PlayerName name={p.name} size={30} /></span>
                 {TEAM_KEYS.map(team => {
                   const on = teams[p.id] === team;
                   const c = TEAM_COLORS[team];

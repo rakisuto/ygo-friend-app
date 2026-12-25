@@ -6,6 +6,7 @@ import type { Season } from '@/app/tournament/types';
 import { groupByTeam } from '@/lib/tournament/team';
 import type { PublicRoulette } from '@/lib/roulette/types';
 import { glass, RuleChip, TeamHeading, useMyPlayerName } from './shared';
+import PlayerName from '@/app/components/PlayerName';
 import DrawCard, { formatDate } from './DrawCard';
 
 interface Props {
@@ -106,7 +107,7 @@ export default function RestrictionTab({ roulette, season }: Props) {
               return (
                 <div key={p.id} style={{ ...glass, padding: '14px', border: mine ? '1px solid rgba(96,165,250,0.6)' : glass.border }}>
                   <div style={{ fontSize: '0.9375rem', fontWeight: 800, color: mine ? '#bfdbfe' : '#f1f5f9', marginBottom: '10px', overflowWrap: 'anywhere' }}>
-                    {p.name}{mine && <span style={{ fontSize: '0.7rem', marginLeft: '6px', color: '#93c5fd' }}>(あなた)</span>}
+                    <PlayerName name={p.name} size={32} />{mine && <span style={{ fontSize: '0.7rem', marginLeft: '6px', color: '#93c5fd' }}>(あなた)</span>}
                   </div>
                   {rows.length === 0 ? (
                     <div style={{ fontSize: '0.8125rem', color: 'rgba(148,163,184,0.8)' }}>まだ発表された縛りはありません</div>

@@ -572,7 +572,7 @@ export default function AdminPage() {
                   : `参加プレイヤー: ${season.players.map(p => p.name).join('・')}`}
               </p>
             </div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
               <Link href="/tournament/admin/202607/deck-images?from=202701" style={{ textDecoration: 'none' }}>
                 <HoverButton variant="ghost">
                   🖼️ 画像ライブラリ
