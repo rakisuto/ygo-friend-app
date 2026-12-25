@@ -86,7 +86,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
             if (!result.ok) throw new RouletteError(result.error);
             next = {
               ...draw, assignments: result.assignments, settingsSnapshot: settings, ruleSnapshots,
-              revealedCount: 0, status: 'live', announcedAt: undefined,
+              revealedCount: 0, status: 'live', announcedAt: undefined, notified: undefined,
             };
           } else {
             // 1人だけ引き直す(ほかの人の結果はそのまま)。発表の状態もそのまま。

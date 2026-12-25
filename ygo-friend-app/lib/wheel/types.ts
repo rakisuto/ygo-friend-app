@@ -1,6 +1,7 @@
 // ルーレット(円盤)の型。縛りルールの「自動抽選」とは別に、管理者がメンバーごとに1回ずつ回す
 
 import type { SeasonMode, TeamKey } from '@/app/tournament/types';
+import type { TurnProgress } from './turns';
 import type { FollowUpSetting, FollowUpTask } from '@/lib/roulette/types';
 
 /** リストの1項目 */
@@ -84,6 +85,10 @@ export interface WheelState {
   selection: WheelSelection;
   picks: WheelPick[];
   current?: WheelSpin;
+  /** 回す順番(大会のプレイヤーの ID) */
+  order?: string[];
+  /** 1人が回す回数。終わったら自動で次の人に切り替える。0 なら切り替えない */
+  spinsPerPlayer?: number;
   version: number;
   updatedAt: string;
 }
@@ -108,6 +113,13 @@ export interface PublicWheel {
   followUps: FollowUpTask[];
   lists: { id: string; name: string; count: number }[];
   players: { id: string; name: string; team?: TeamKey }[];
+  /** 決めた順番に並んでいる。progress は選んでいる回での進み具合 */
+  spinsPerPlayer: number;
+  progress: Record<string, TurnProgress>;
+  /** 1人の抽選が終わるたびに Discord に通知するか */
+  notifyEach: boolean;
+  /** 直前の操作で送ろうとした通知の失敗(操作した画面にだけ返す) */
+  notifyError?: string;
   mode?: SeasonMode;
   teamNames?: Record<TeamKey, string>;
   sessions: { id: string; label: string; date: string }[];

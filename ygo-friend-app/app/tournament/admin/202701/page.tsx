@@ -363,6 +363,16 @@ export default function AdminPage() {
     }
   };
 
+  // 新しく作るときは、メンバー設定の名前を入れておく(同じ名前でないと、アイコンとメンションが付かないため)
+  const noSeason = season === null;
+  useEffect(() => {
+    if (!noSeason) return;
+    fetch('/api/restriction/members', { cache: 'no-store' })
+      .then(r => r.json())
+      .then((members: { name: string }[]) => setPlayerNames(prev => prev.map((n, i) => (/^プレイヤー\d$/.test(n) && members[i]?.name) || n)))
+      .catch(() => {});
+  }, [noSeason]);
+
   const handleReset = () => {
     setSeason(null);
     setDescription('');

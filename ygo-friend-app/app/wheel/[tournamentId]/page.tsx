@@ -9,6 +9,9 @@ import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { followUpPath } from '@/lib/roulette/followup';
 import type { PublicWheel } from '@/lib/wheel/types';
 import { adminFetch, OperatorPanelButton, useOperatorPanel } from '@/app/tournament/admin/_components/admin-ui';
+import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
+import PlayerOrder from '@/app/components/PlayerOrder';
+import { MAX_SPINS_PER_PLAYER } from '@/lib/wheel/turns';
 import LinkText from '@/app/components/LinkText';
 import WheelSvg from '../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../_components/useWheel';
@@ -36,7 +39,8 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
   const router = useRouter();
   const [panelOpen, setPanelOpen] = useOperatorPanel();
   const wheel = useWheel(params.tournamentId, panelOpen);
-  const { base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, busy, error, call } = wheel;
+  const { base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding, busy, error, call } = wheel;
+  const icons = usePlayerIcons();
   const select = (patch: Record<string, unknown>) =>
     call(() => adminFetch<PublicWheel>(base, { method: 'PUT', body: JSON.stringify(patch) }));
 
@@ -48,10 +52,18 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panelOpen, data?.sessions.length]);
 
-  const board = data?.board;
+  // 回っている間と、止まって結果を見せている間は、回したときの盤面と人を出す(先に次の人へ切り替わっていても)
+  const activeSpin = spinning ? data?.current : holding ? shownSpin ?? undefined : undefined;
+  const board: PublicWheel['board'] = activeSpin ?? data?.board;
   const sel = data?.selection;
   const playerName = data?.players.find(p => p.id === sel?.playerId)?.name;
-  const sessionLabel = data?.sessions.find(s => s.id === sel?.sessionId)?.label;
+  const bannerId = activeSpin?.playerId ?? sel?.playerId;
+  const bannerName = activeSpin?.playerName ?? playerName;
+  const sessionLabel = activeSpin?.sessionLabel ?? data?.sessions.find(s => s.id === sel?.sessionId)?.label;
+  const spins = data?.spinsPerPlayer ?? 0;
+  const progress = data?.progress ?? {};
+  const allDone = spins > 0 && data !== null && data.players.length > 0 && data.players.every(p => progress[p.id]?.done);
+  const progressText = (id: string) => (spins > 0 ? `${progress[id]?.count ?? 0}/${spins}回${progress[id]?.done ? ' ✓' : ''}` : `${progress[id]?.count ?? 0}回`);
   // 続けて行う抽選の盤面を出している間は、選んでいるリストの残りは分からない(回すときにサーバーで確かめる)
   const ownBoard = board && board.listId === sel?.listId ? board : undefined;
   const candidates = ownBoard ? ownBoard.items.filter(i => !ownBoard.excludedItemIds.includes(i.id)).length : 1;
@@ -119,10 +131,40 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
       {/* いま回す対象 */}
       <div style={{ ...card, marginBottom: '12px', display: 'flex', gap: '8px 16px', flexWrap: 'wrap', fontSize: '0.875rem', color: '#334155' }}>
         <span>📋 {board?.listName ?? 'リスト未選択'}</span>
-        <span>👤 {spinning && data?.current ? data.current.playerName : playerName ?? 'メンバー未選択'}</span>
-        <span>📅 {spinning && data?.current ? data.current.sessionLabel : sessionLabel ?? '回 未選択'}</span>
+        <span>📅 {sessionLabel ?? '回 未選択'}</span>
         <span style={{ color: '#64748b' }}>{data?.avoidCrossDuplicate ? 'メンバー間の重複なし' : 'メンバー間の重複あり'}</span>
       </div>
+
+      {/* 抽選中の人 */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginBottom: '8px' }}>
+        {bannerName ? (
+          <>
+            <PlayerIcon name={bannerName} layers={icons[bannerName]} size={72} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.8125rem', fontWeight: 700, color: spinning ? '#dc2626' : '#64748b' }}>
+                {spinning ? '🎡 抽選中' : holding ? '🎉 決まりました' : allDone ? '✅ 全員の抽選が終わりました' : '次に回す人'}
+              </div>
+              <div style={{ fontSize: 'clamp(1.375rem, 6vw, 1.875rem)', fontWeight: 800, color: '#1e293b', lineHeight: 1.3, overflowWrap: 'anywhere' }}>{bannerName}</div>
+            </div>
+          </>
+        ) : <span style={{ color: '#94a3b8', fontSize: '0.9375rem' }}>👤 メンバー未選択</span>}
+      </div>
+
+      {/* 順番 */}
+      {data && data.players.length > 1 && (
+        <ol aria-label="抽選する順番" style={{ listStyle: 'none', padding: 0, margin: '0 0 12px', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '6px' }}>
+          {data.players.map((p, i) => {
+            const current = p.id === bannerId;
+            return (
+              <li key={p.id} aria-current={current || undefined} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px 4px 5px', borderRadius: '999px', fontSize: '0.8125rem', color: '#1e293b', background: current ? '#fef9c3' : '#fff', border: `1px solid ${current ? '#eab308' : '#e2e8f0'}`, fontWeight: current ? 800 : 400 }}>
+                <PlayerIcon name={p.name} layers={icons[p.name]} size={24} />
+                <span>{i + 1}. {p.name}</span>
+                <span style={{ color: progress[p.id]?.done ? '#15803d' : '#64748b', fontSize: '0.75rem' }}>{progressText(p.id)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
       <SoundToggle wheel={wheel} />
 
@@ -147,6 +189,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           return (
             <div style={{ ...card, border: '2px solid #facc15', textAlign: 'center' }}>
               <div style={{ fontSize: '0.8125rem', color: '#64748b', marginBottom: '6px' }}>
+                <span style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: '6px' }}><PlayerIcon name={shownSpin.playerName} layers={icons[shownSpin.playerName]} size={28} /></span>
                 {shownSpin.playerName}さん・{shownSpin.sessionLabel}
                 {shownSpin.followUpFor && <span style={{ display: 'block', fontWeight: 700, color: '#b45309', marginTop: '4px', overflowWrap: 'anywhere' }}>🎯 「{shownSpin.followUpFor.ruleName}」の続き</span>}
               </div>
@@ -166,6 +209,9 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
                   🎯 この縛りは、続けて抽選します
                   {panelOpen && nextPath && <Link href={nextPath} style={{ display: 'block', marginTop: '6px', color: '#2563eb' }}>続けて抽選へ ▶</Link>}
                 </p>
+              )}
+              {holding && !nextTask && playerName && sel?.playerId !== shownSpin.playerId && (
+                <p style={{ fontSize: '0.875rem', fontWeight: 700, color: '#1d4ed8', marginTop: '10px' }}>次は{playerName}さんです</p>
               )}
             </div>
           );
@@ -224,6 +270,45 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           </label>
           <p style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '-6px' }}>同じメンバーに同じ項目が付くことは、この設定にかかわらずありません。</p>
 
+          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+            <span style={labelStyle}>抽選する順番</span>
+            <PlayerOrder
+              players={data.players}
+              icons={icons}
+              disabled={busy || spinning}
+              currentId={sel?.playerId}
+              note={progressText}
+              onChange={order => select({ order })}
+            />
+          </div>
+          <div>
+            <label htmlFor="w-spins" style={labelStyle}>1人が回す回数</label>
+            <select id="w-spins" value={spins} disabled={busy || spinning} onChange={e => select({ spinsPerPlayer: Number(e.target.value) })} style={selectStyle}>
+              {Array.from({ length: MAX_SPINS_PER_PLAYER }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}回(終わったら次の人へ)</option>)}
+              <option value={0}>決めない(自動で次の人に進めない)</option>
+            </select>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.875rem', color: '#334155', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={data.notifyEach}
+              disabled={busy || spinning}
+              onChange={e => {
+                const notifyEach = e.target.checked;
+                call(async () => {
+                  await adminFetch(`/api/roulette/${params.tournamentId}`, { method: 'PATCH', body: JSON.stringify({ notifyEach }) });
+                  return adminFetch<PublicWheel>(base);
+                });
+              }}
+              style={{ width: '18px', height: '18px' }}
+            />
+            📢 1人の抽選が終わるたびに Discord に通知する
+          </label>
+          <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '-6px', lineHeight: 1.6 }}>
+            {spins === 0 && data.notifyEach && <span style={{ color: '#b45309' }}>回数を決めていないと、自動では通知されません。</span>}
+            メンションするには、<Link href="/tournament/admin/members" style={{ color: '#2563eb' }}>メンバー設定</Link>で Discord のユーザーID を登録してください。
+          </p>
+
           <button
             type="button"
             disabled={busy || spinning || !!spinBlocker}
@@ -233,7 +318,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               background: busy || spinning || spinBlocker ? '#cbd5e1' : '#dc2626', color: '#fff', cursor: busy || spinning || spinBlocker ? 'not-allowed' : 'pointer',
             }}
           >
-            {spinning ? '回転中...' : '🎡 回す'}
+            {spinning ? '回転中...' : playerName ? `🎡 ${playerName}さんの分を回す` : '🎡 回す'}
           </button>
           {spinBlocker && !spinning && <p style={{ fontSize: '0.8125rem', color: '#b45309', marginTop: '-4px' }}>{spinBlocker}</p>}
           {error && <p style={{ fontSize: '0.875rem', color: '#dc2626' }}>{error}</p>}
@@ -267,7 +352,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           <ul style={{ padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {group.items.map(g => (
               <li key={g.name} style={{ listStyle: 'none', display: 'flex', gap: '10px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 700, color: '#1e293b', minWidth: '5em' }}>{g.name}</span>
+                <span style={{ fontWeight: 700, color: '#1e293b', minWidth: '5em', display: 'inline-flex', alignItems: 'center', gap: '6px' }}><PlayerIcon name={g.name} layers={icons[g.name]} size={26} />{g.name}</span>
                 <span style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', flex: 1 }}>
                   {g.titles.map((t, i) => (
                     <span key={`${t}-${i}`} style={{ fontSize: '0.8125rem', padding: '3px 10px', borderRadius: '999px', background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>{t}</span>

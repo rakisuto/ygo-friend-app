@@ -91,8 +91,9 @@ export function toPublicRoulette(roulette: TournamentRoulette): PublicRoulette {
     tournamentId: roulette.tournamentId,
     updatedAt: roulette.updatedAt,
     draws: roulette.draws.map((d): PublicDraw => {
-      const { settingsSnapshot: _settings, assignments, ...rest } = d;
+      const { settingsSnapshot: _settings, notified: _notified, assignments, ...rest } = d;
       void _settings;
+      void _notified;
       return {
         ...rest,
         assignments: assignments.slice(0, d.revealedCount),

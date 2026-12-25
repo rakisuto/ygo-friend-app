@@ -8,6 +8,8 @@ import { audioReady, playFanfare, playStart, playTick, unlockAudio } from './sou
 
 const SOUND_KEY = 'ygo:wheelSound';
 const POLL_MS = 2000;
+/** 止まったあと、次の人に切り替えずに結果を見せておく時間 */
+const HOLD_MS = 5000;
 const mod = (a: number, m: number) => ((a % m) + m) % m;
 
 /**
@@ -22,6 +24,9 @@ export function useWheel(tournamentId: string, operating: boolean) {
   const [spinning, setSpinning] = useState(false);
   /** 止まって結果を見せている回転 */
   const [shownSpin, setShownSpin] = useState<WheelSpin | null>(null);
+  /** 自分の画面で止まった直後で、結果を見せている間 */
+  const [holding, setHolding] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const seenSpinId = useRef<string | null | undefined>(undefined);
@@ -61,7 +66,10 @@ export function useWheel(tournamentId: string, operating: boolean) {
   };
 
   const apply = useCallback(() => {
-    adminFetch<PublicWheel>(`${base}/apply`, { method: 'POST' }).then(d => setData(d)).catch(() => {});
+    adminFetch<PublicWheel>(`${base}/apply`, { method: 'POST' }).then(d => {
+      setData(d);
+      if (d.notifyError) setError(`Discord に通知できませんでした: ${d.notifyError}`);
+    }).catch(() => {});
   }, [base]);
 
   /** 新しい回転が来たら、残り時間で回して止める。読み込んだ時点で止まっていれば、その位置に置くだけ */
@@ -80,6 +88,8 @@ export function useWheel(tournamentId: string, operating: boolean) {
     const target = landingAngle(spin.items.length, index, spin.offset);
     const remaining = spin.startedAt + spin.durationMs - next.serverNow;
     clearTimeout(stopTimer.current);
+    clearTimeout(holdTimer.current);
+    setHolding(false);
 
     if (firstLoad || remaining < 400) {
       rotationRef.current = target;
@@ -103,6 +113,8 @@ export function useWheel(tournamentId: string, operating: boolean) {
     stopTimer.current = setTimeout(() => {
       setSpinning(false);
       setShownSpin(spin);
+      setHolding(true);
+      holdTimer.current = setTimeout(() => setHolding(false), HOLD_MS);
       if (soundRef.current) playFanfare();
       // 操作している人の画面が止まったら、結果を大会の縛りルールに反映する
       if (operatingRef.current) apply();
@@ -127,6 +139,7 @@ export function useWheel(tournamentId: string, operating: boolean) {
     return () => {
       clearInterval(timer);
       clearTimeout(stopTimer.current);
+      clearTimeout(holdTimer.current);
     };
   }, [load]);
 
@@ -182,7 +195,7 @@ export function useWheel(tournamentId: string, operating: boolean) {
   };
 
   return {
-    base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin,
+    base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding,
     busy, error, call, soundOn, audioOk, toggleSound,
   };
 }

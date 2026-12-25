@@ -5,6 +5,7 @@ import type { RouletteTournament } from '@/lib/tournament/registry';
 import type { Draw, RouletteSettings } from '@/lib/roulette/types';
 import { getWheelLists } from './store';
 import { followUpTasks } from '@/lib/roulette/followup';
+import { DEFAULT_SPINS_PER_PLAYER, nextTurn, orderPlayers, startTurn, turnProgress } from './turns';
 import { boardItems, excludedFor, wheelRuleKey } from './logic';
 import type { PublicWheel, WheelSpin, WheelState } from './types';
 
@@ -89,12 +90,45 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
   return { ...state, current: { ...spin, applied: true } };
 }
 
+/**
+ * 結果が付いたあとに、その人の回数が終わっていれば、次の人を選んだ状態にする。
+ * 回している間に別の人や回が選ばれていたら、そのままにする。
+ */
+export async function advanceTurn(t: RouletteTournament, state: WheelState, spin: WheelSpin): Promise<WheelState> {
+  const spins = state.spinsPerPlayer ?? DEFAULT_SPINS_PER_PLAYER;
+  const sel = state.selection;
+  if (spins === 0) return state;
+  const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
+  // 縛りルール抽選の続きとして回したときは、ルーレットの順番には関係しない
+  const target = spin.followUpFor;
+  if (target && roulette.draws.find(d => d.id === target.drawId)?.source !== 'wheel') return state;
+  // 続けて行う抽選が終わったら、盤面を元のリストに戻す
+  const back = target ? { ...state, selection: { ...sel, updatedAt: Date.now() } } : state;
+  if (sel.playerId !== spin.playerId || sel.sessionId !== spin.sessionId) return back;
+  const players = orderPlayers(season?.players ?? [], state.order);
+  const progress = turnProgress(roulette.draws, spin.sessionId, players, spins);
+  const next = progress[spin.playerId]?.done ? nextTurn(players, progress, spin.playerId) : undefined;
+  return next ? { ...state, selection: { ...sel, playerId: next, updatedAt: Date.now() } } : back;
+}
+
+/** 順番・回数・回を変えたあとに、回す人を選び直す */
+export async function restartTurn(t: RouletteTournament, state: WheelState): Promise<WheelState> {
+  const spins = state.spinsPerPlayer ?? DEFAULT_SPINS_PER_PLAYER;
+  if (spins === 0) return state;
+  const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
+  const players = orderPlayers(season?.players ?? [], state.order);
+  const progress = turnProgress(roulette.draws, state.selection.sessionId, players, spins);
+  return { ...state, selection: { ...state.selection, playerId: startTurn(players, progress, state.selection.playerId) } };
+}
+
 /** 公開用の状態を作る */
 export async function toPublicWheel(t: RouletteTournament, state: WheelState): Promise<PublicWheel> {
   const [lists, season, roulette] = await Promise.all([getWheelLists(), getSeason(t), getRoulette(t.id)]);
   const now = Date.now();
   const spin = state.current;
   const sel = state.selection;
+  const players = orderPlayers(season?.players ?? [], state.order);
+  const spinsPerPlayer = state.spinsPerPlayer ?? DEFAULT_SPINS_PER_PLAYER;
 
   let board: PublicWheel['board'];
   // 回転中、または回したあと選び直していない間は、回したときの盤面を出す(続けて行う抽選では、選んでいるリストは変わらない)
@@ -129,7 +163,10 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
     board,
     followUps: followUpTasks(roulette.draws, season?.sessions ?? []),
     lists: lists.map(l => ({ id: l.id, name: l.name, count: boardItems(l.items).length })),
-    players: (season?.players ?? []).map(p => ({ id: p.id, name: p.name, team: p.team })),
+    players: players.map(p => ({ id: p.id, name: p.name, team: p.team })),
+    spinsPerPlayer,
+    progress: turnProgress(roulette.draws, sel.sessionId, players, spinsPerPlayer),
+    notifyEach: roulette.notifyEach === true,
     mode: season?.mode,
     teamNames: season?.teamNames,
     sessions: (season?.sessions ?? []).map(s => ({ id: s.id, label: s.label, date: s.date })),

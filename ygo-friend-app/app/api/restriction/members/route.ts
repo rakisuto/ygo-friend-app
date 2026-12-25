@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ensureSeeded } from '@/lib/roulette/seed';
 import { getMembers, getRules, saveMembers, saveRules, withLock, MEMBERS_LOCK, RULES_LOCK } from '@/lib/roulette/store';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
+import type { Member } from '@/lib/roulette/types';
 
 const NAME_MAX = 20;
 const MAX_MEMBERS = 50;
@@ -13,11 +14,23 @@ function validName(name: unknown): string {
   return name.trim();
 }
 
-// メンバー一覧(公開。ルール提出ページの名前の選択肢)
-export async function GET() {
+/** Discord のユーザーID。<@123…> の形で貼り付けられても受け付ける。空なら登録を外す */
+function validDiscordId(value: unknown): string | undefined {
+  if (value === null || value === '') return undefined;
+  const id = typeof value === 'string' ? value.trim().replace(/^<@!?(\d+)>$/, '$1') : '';
+  if (!/^\d{17,20}$/.test(id)) {
+    throw new RouletteError('Discord の「ユーザーID」(17〜20桁の数字)を入力してください。表示名やユーザー名ではメンションできません');
+  }
+  return id;
+}
+
+// メンバー一覧(公開。ルール提出ページの名前の選択肢)。Discord の ID は管理画面用(?all=1)にだけ返す
+export async function GET(req: NextRequest) {
   try {
     await ensureSeeded();
-    return NextResponse.json(await getMembers(), { headers: { 'Cache-Control': 'no-store' } });
+    const members = await getMembers();
+    const all = req.nextUrl.searchParams.get('all');
+    return NextResponse.json(all ? members : members.map(({ id, name, createdAt }) => ({ id, name, createdAt })), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return rouletteErrorResponse(e);
   }
@@ -41,17 +54,22 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// 名前の変更
+// 名前・アイコン・Discord の ID の変更(送られてきたものだけを変える)
 export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
-    const name = validName(body.name);
+    const patch: Partial<Member> = {};
+    if ('name' in body) patch.name = validName(body.name);
+    if ('discordId' in body) patch.discordId = validDiscordId(body.discordId);
+    if ('iconId' in body) patch.iconId = typeof body.iconId === 'string' && body.iconId ? body.iconId : undefined;
+    const { name } = patch;
     const members = await withLock(MEMBERS_LOCK, async () => {
       const list = await getMembers();
       if (!list.some(m => m.id === body.id)) throw new RouletteError('メンバーが見つかりません', 404);
-      if (list.some(m => m.name === name && m.id !== body.id)) throw new RouletteError('同じ名前のメンバーがすでにいます');
-      const next = list.map(m => (m.id === body.id ? { ...m, name } : m));
+      if (name && list.some(m => m.name === name && m.id !== body.id)) throw new RouletteError('同じ名前のメンバーがすでにいます');
+      const next = list.map(m => (m.id === body.id ? { ...m, ...patch } : m));
       await saveMembers(next);
+      if (!name) return next;
       // そのメンバーが登録したルールの表示名も新しい名前にする
       await withLock(RULES_LOCK, async () => {
         const rules = await getRules();
