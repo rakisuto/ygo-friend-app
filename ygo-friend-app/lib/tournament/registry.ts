@@ -4,7 +4,7 @@
 export interface RouletteTournament {
   /** 大会ID(URL と KV キーに使う) */
   id: string;
-  /** 管理画面などに出す名前 */
+  /** 大会を作る前に出す仮の名前(作ったあとは、管理画面で付けた大会名を出す) */
   label: string;
   /** Season を保存している KV キー */
   seasonKey: string;

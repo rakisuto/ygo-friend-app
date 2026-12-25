@@ -145,6 +145,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
 
   return {
     tournamentId: state.tournamentId,
+    tournamentName: season?.name.trim() || t.label,
     avoidCrossDuplicate: state.avoidCrossDuplicate,
     selection: sel,
     picks: state.picks,

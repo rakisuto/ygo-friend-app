@@ -81,6 +81,12 @@ export async function getSeason(tournament: RouletteTournament): Promise<Season 
   return kv.get<Season>(tournament.seasonKey);
 }
 
+/** 管理画面で付けた大会名(まだ大会を作っていないときや、読み込めないときは仮の名前) */
+export async function getTournamentName(tournament: RouletteTournament): Promise<string> {
+  const season = await getSeason(tournament).catch(() => null);
+  return season?.name.trim() || tournament.label;
+}
+
 /** 公開用に変換する(通知の控えは出さない) */
 export function toPublicRoulette({ tournamentId, updatedAt, draws }: TournamentRoulette): PublicRoulette {
   return { tournamentId, updatedAt, draws: draws.map(({ notified: _notified, ...rest }): PublicDraw => rest) };
