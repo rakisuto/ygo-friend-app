@@ -138,7 +138,7 @@ export interface TournamentRoulette {
   settings: RouletteSettings;
   /** 抽選の履歴(古い順) */
   draws: Draw[];
-  /** 1人の抽選が終わるたびに Discord に通知するか(未設定なら通知する) */
+  /** 1人の抽選が終わるたびに Discord に通知するか(未設定なら通知しない) */
   notifyEach?: boolean;
   version: number;
   updatedAt: string;

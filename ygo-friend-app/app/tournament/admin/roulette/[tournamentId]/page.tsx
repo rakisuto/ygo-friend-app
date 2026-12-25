@@ -170,7 +170,7 @@ export default function RouletteAdminPage() {
     return sent;
   };
   const notifyLater = (drawId: string, playerIds: string[]) => {
-    if (roulette.notifyEach === false || playerIds.length === 0) return;
+    if (!roulette.notifyEach || playerIds.length === 0) return;
     setTimeout(() => {
       notify(drawId, playerIds)
         .then(sent => sent > 0 && setNotice('Discord に通知しました'))
@@ -323,7 +323,7 @@ export default function RouletteAdminPage() {
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.875rem', color: '#1e293b', cursor: 'pointer' }}>
                     <input
                       type="checkbox"
-                      checked={roulette.notifyEach !== false}
+                      checked={roulette.notifyEach === true}
                       disabled={busy}
                       onChange={async e => {
                         const notifyEach = e.target.checked;

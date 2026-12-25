@@ -166,7 +166,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
     players: players.map(p => ({ id: p.id, name: p.name, team: p.team })),
     spinsPerPlayer,
     progress: turnProgress(roulette.draws, sel.sessionId, players, spinsPerPlayer),
-    notifyEach: roulette.notifyEach !== false,
+    notifyEach: roulette.notifyEach === true,
     mode: season?.mode,
     teamNames: season?.teamNames,
     sessions: (season?.sessions ?? []).map(s => ({ id: s.id, label: s.label, date: s.date })),

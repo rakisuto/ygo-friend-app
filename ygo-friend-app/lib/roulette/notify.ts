@@ -31,7 +31,7 @@ export async function notifyFinished(
   const claimed = await withLock(ROULETTE_LOCK(t.id), async () => {
     const roulette = await getRoulette(t.id);
     const draw = roulette.draws.find(d => d.id === drawId);
-    if (!draw || (!force && roulette.notifyEach === false)) return null;
+    if (!draw || (!force && !roulette.notifyEach)) return null;
     const notified = draw.notified ?? {};
     const list = draw.assignments.slice(0, draw.revealedCount).filter(a => {
       if (playerIds && !playerIds.includes(a.playerId)) return false;
