@@ -20,7 +20,7 @@ import CardDetail from '@/app/components/CardDetail';
 import DrawResults from '../_components/DrawResults';
 import WheelSvg from '../_components/WheelSvg';
 import { playTick } from '../_components/sound';
-import { SoundToggle, useWheel } from '../_components/useWheel';
+import { SoundToggle, TakenLabelSelect, useTakenLabel, useWheel } from '../_components/useWheel';
 
 /** 止まってからこの時間がたっても反映されていなければ、手で反映できるようにする */
 const APPLY_LATE_MS = 4000;
@@ -46,6 +46,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
   const wheel = useWheel(params.tournamentId, panelOpen);
   const { base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding, busy, error, call, apply } = wheel;
   const icons = usePlayerIcons();
+  const [takenLabel, setTakenLabel] = useTakenLabel();
   const { ask, dialog } = useConfirm();
   const select = (patch: Record<string, unknown>) =>
     call(() => adminFetch<PublicWheel>(base, { method: 'PUT', body: JSON.stringify(patch) }));
@@ -210,6 +211,9 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         rotation={rotation}
         transitionMs={transitionMs}
         rotorRef={rotorRef}
+        takenBy={data?.takenBy}
+        takenLabel={takenLabel}
+        icons={icons}
         highlightId={!spinning && shownSpin && board?.listId === shownSpin.listId ? shownSpin.resultItemId : undefined}
       />}
       {board && board.items.length === 0 && (
@@ -299,6 +303,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         </ol>
       )}
 
+      {board && board.listId !== CARD_LIST_ID && <TakenLabelSelect value={takenLabel} onChange={setTakenLabel} />}
       <SoundToggle wheel={wheel} />
 
       {/* 操作パネル */}

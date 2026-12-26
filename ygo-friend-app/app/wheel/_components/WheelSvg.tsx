@@ -1,5 +1,8 @@
 'use client';
 
+import { useId } from 'react';
+import type { DeckImageLayer } from '@/app/tournament/types';
+import type { PlayerIcons } from '@/app/components/PlayerIcon';
 import { segmentColors } from '@/lib/wheel/logic';
 import type { WheelItem } from '@/lib/wheel/types';
 
@@ -27,12 +30,70 @@ function labelStyle(n: number): { fontSize: number; maxChars: number } {
   return { fontSize: 6, maxChars: 11 };
 }
 
+export type TakenLabel = 'both' | 'icon' | 'name' | 'off';
+
+/** 1つの区画に並べるアイコンの数(同じ項目を何人かが引いているとき) */
+const MAX_ICONS = 2;
+const short = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+
+/** 盤面に描く丸いアイコン。回る SVG の中でも崩れないように、HTML ではなく SVG で描く(見た目は PlayerIcon と同じ) */
+function SvgIcon({ name, layers, x, size }: { name: string; layers?: DeckImageLayer[]; x: number; size: number }) {
+  const clip = useId();
+  const w = size / (layers?.length || 1);
+  return (
+    <g transform={`translate(${x} ${C - size / 2})`}>
+      <clipPath id={clip}><circle cx={size / 2} cy={size / 2} r={size / 2} /></clipPath>
+      <circle cx={size / 2} cy={size / 2} r={size / 2} fill={layers ? '#0f172a' : '#e2e8f0'} />
+      {layers ? (
+        <g clipPath={`url(#${clip})`}>
+          {layers.map((l, i) => {
+            const h = (size * l.scale) / 100;
+            return (
+              <svg key={i} x={i * w} y={0} width={w} height={size} overflow="hidden">
+                <image href={l.imageUrl} x={(w * l.offsetX) / 100 - h * 2} y={(size * l.offsetY) / 100 - h / 2} width={h * 4} height={h} />
+              </svg>
+            );
+          })}
+        </g>
+      ) : (
+        <text x={size / 2} y={size / 2} textAnchor="middle" dominantBaseline="central" fontSize={size * 0.5} fontWeight={800} fill="#475569">{Array.from(name.trim())[0] ?? '?'}</text>
+      )}
+      <circle cx={size / 2} cy={size / 2} r={size / 2} fill="none" stroke="#fff" strokeWidth={size > 16 ? 1.5 : 0.5} />
+    </g>
+  );
+}
+
+/** 引かれた項目の表示。外側から、引いた人のアイコン、名前と項目名の順に並べる */
+function TakenItem({ title, names, icons, mode, n }: { title: string; names: string[]; icons: PlayerIcons; mode: TakenLabel; n: number }) {
+  const { fontSize, maxChars } = labelStyle(n);
+  const edge = C + R - 8;
+  const shown = mode === 'name' ? [] : names.slice(0, MAX_ICONS);
+  const size = Math.min(34, 2 * (R - 30) * Math.sin(Math.PI / Math.max(n, 2)) * 0.62);
+  const step = size * 0.7;
+  const textX = shown.length > 0 ? edge - size - step * (shown.length - 1) - 4 : edge - 4;
+  const who = names.length > 1 ? `${short(names[0], 5)}+${names.length - 1}` : short(names[0], 7);
+  // 項目が多いと2行は入らないので、名前だけにする
+  const twoLines = mode !== 'icon' && n <= 24;
+  const text = { x: textX, textAnchor: 'end', dominantBaseline: 'central', fontWeight: 700 } as const;
+  return (
+    <>
+      {shown.map((name, i) => <SvgIcon key={name} name={name} layers={icons[name]} x={edge - size - step * i} size={size} />).reverse()}
+      {mode !== 'icon' && <text {...text} y={twoLines ? C - fontSize * 0.55 : C} fontSize={fontSize} fontWeight={800} fill="#ffffff">{who}</text>}
+      {(mode === 'icon' || twoLines) && (
+        <text {...text} y={twoLines ? C + fontSize * 0.55 : C} fontSize={twoLines ? fontSize * 0.8 : fontSize} fill="#cbd5e1" textDecoration="line-through">
+          {short(title, twoLines ? (n > 12 ? 7 : 9) : maxChars - 2)}
+        </text>
+      )}
+    </>
+  );
+}
+
 /**
  * ルーレットの盤面。rotation(度)だけ時計回りに回した状態で描く。針は真上に固定。
  * 項目 i は真上から時計回りに i 番目の区画になる。
  */
 export default function WheelSvg({
-  items, excludedIds, rotation, transitionMs, highlightId, rotorRef,
+  items, excludedIds, rotation, transitionMs, highlightId, rotorRef, takenBy = {}, takenLabel = 'off', icons = {},
 }: {
   items: WheelItem[];
   excludedIds: string[];
@@ -42,6 +103,10 @@ export default function WheelSvg({
   highlightId?: string;
   /** 回る部分。効果音のために、いまの角度を読み取る */
   rotorRef?: React.Ref<SVGGElement>;
+  /** 項目の ID → 引いた人の名前。グレーの項目に出す */
+  takenBy?: Record<string, string[]>;
+  takenLabel?: TakenLabel;
+  icons?: PlayerIcons;
 }) {
   const n = items.length;
   const seg = n > 0 ? 360 / n : 360;
@@ -87,7 +152,16 @@ export default function WheelSvg({
             const { text } = segmentColors(item, i);
             const off = excluded.has(item.id);
             const mid = (i + 0.5) * seg;
-            const label = item.title.length > maxChars ? `${item.title.slice(0, maxChars - 1)}…` : item.title;
+            const label = short(item.title, maxChars);
+            const names = off && takenLabel !== 'off' ? takenBy[item.id] : undefined;
+            if (names?.length) {
+              return (
+                <g key={`t-${item.id}`} transform={`rotate(${mid - 90} ${C} ${C})`}>
+                  <title>{`${item.title}(${names.join('、')})`}</title>
+                  <TakenItem title={item.title} names={names} icons={icons} mode={takenLabel} n={n} />
+                </g>
+              );
+            }
             return (
               <text
                 key={`t-${item.id}`}
@@ -98,8 +172,7 @@ export default function WheelSvg({
                 dominantBaseline="central"
                 fontSize={fontSize}
                 fontWeight={700}
-                fill={off ? '#475569' : text}
-                opacity={off ? 0.6 : 1}
+                fill={off ? '#cbd5e1' : text}
                 textDecoration={off ? 'line-through' : undefined}
                 style={{ fontFamily: 'inherit' }}
               >

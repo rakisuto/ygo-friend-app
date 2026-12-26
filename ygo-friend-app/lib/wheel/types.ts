@@ -122,6 +122,8 @@ export interface PublicWheel {
   picks: WheelPick[];
   current?: WheelSpin;
   board?: WheelBoard;
+  /** 項目の ID → 引いた人(手動で付いた人も含む)の名前。盤面と、いま回している盤面の分 */
+  takenBy: Record<string, string[]>;
   /** 続けて行う抽選(終わったものも含む) */
   followUps: FollowUpTask[];
   /** いま選んでいる人の、次に回す「続けて行う抽選」。あれば盤面もそのリストになる */
