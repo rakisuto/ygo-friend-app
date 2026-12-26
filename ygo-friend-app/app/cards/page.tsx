@@ -12,7 +12,7 @@ import type { PublicWheel } from '@/lib/wheel/types';
 
 const tournament = ROULETTE_TOURNAMENTS[ROULETTE_TOURNAMENTS.length - 1];
 /** 画像がそろってから、当たりのカードを出すまでの時間 */
-const DRAW_MS = 3000;
+const DRAW_MS = 5000;
 /** 画像がそろうのを待つ時間の上限 */
 const LOAD_MAX_MS = 3000;
 
@@ -99,6 +99,9 @@ function CommonRuleForm({ card }: { card: YgoCardInfo }) {
 export default function RandomCardPage() {
   const [card, setCard] = useState<YgoCardInfo | null>(null);
   const [cids, setCids] = useState<number[]>([]);
+  /** 当たりのカード。結果(card)として出すのは、演出が終わってから */
+  const [winner, setWinner] = useState<YgoCardInfo>();
+  const [remainingMs, setRemainingMs] = useState<number>();
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -108,10 +111,13 @@ export default function RandomCardPage() {
   const draw = async () => {
     setBusy(true);
     setError('');
+    setRemainingMs(undefined);
     try {
       const next = await adminFetch<{ card: YgoCardInfo; cids: number[] }>('/api/cards/random');
       setCids(next.cids);
+      setWinner(next.card);
       await preload(next.cids);
+      setRemainingMs(DRAW_MS);
       timer.current = setTimeout(() => {
         setCard(next.card);
         setBusy(false);
@@ -130,7 +136,7 @@ export default function RandomCardPage() {
         {busy ? '引いています...' : card ? '🃏 もう1枚引く' : '🃏 全カードから1枚引く'}
       </Button>
       <Message text={error} kind="error" />
-      <CardStage cids={cids} drawing={busy} result={card ?? undefined} />
+      <CardStage cids={cids} drawing={busy} remainingMs={remainingMs} winner={winner} />
       <div aria-live="polite">
         {card && !busy && <Card><CardDetail card={card} name={card.name} text={card.text} imageWidth={0} /></Card>}
       </div>

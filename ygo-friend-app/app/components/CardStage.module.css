@@ -16,11 +16,39 @@
   justify-content: center;
   gap: 2%;
   transform: rotate(-12deg);
+}
+
+/* 候補を並べる */
+.finalists {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 1.5% 2%;
+  align-content: center;
+  justify-content: center;
   transition: opacity 0.4s;
+}
+
+.finalists .card {
+  animation: line-up 0.3s ease-out both;
+  transition: filter 0.1s, box-shadow 0.1s;
+}
+
+.unlit {
+  filter: brightness(0.45);
+}
+
+.finalists .lit {
+  box-shadow: 0 0 0 4px #facc15, 0 0 22px 6px rgba(250, 204, 21, 0.9);
+  z-index: 1;
 }
 
 .dim {
   opacity: 0.25;
+}
+
+.dim .lit {
+  box-shadow: none;
 }
 
 .row {
@@ -75,12 +103,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  perspective: 900px;
+  /* 並んでいた場所から、中央に大きく出す */
+  animation: reveal 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
 }
 
 .result .card {
   height: 88%;
-  animation: reveal 0.8s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
   box-shadow: 0 0 40px 10px rgba(250, 204, 21, 0.65), 0 10px 30px rgba(0, 0, 0, 0.6);
 }
 
@@ -90,11 +118,16 @@
 }
 
 @keyframes reveal {
-  from { transform: scale(0.2) rotateY(540deg); opacity: 0; }
-  to { transform: scale(1) rotateY(0); opacity: 1; }
+  from { transform: translate(var(--x), var(--y)) scale(0.36); }
+  to { transform: none; }
+}
+
+@keyframes line-up {
+  from { transform: scale(0.7); opacity: 0; }
+  to { transform: none; opacity: 1; }
 }
 
 /* 端末で「視差効果を減らす」にしている人には、動かさずに出す */
 @media (prefers-reduced-motion: reduce) {
-  .row, .result .card { animation: none; }
+  .row, .result, .finalists .card { animation: none; }
 }
