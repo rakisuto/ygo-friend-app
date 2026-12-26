@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import LinkText from '@/app/components/LinkText';
+import CardDetail from '@/app/components/CardDetail';
 import type { TeamKey } from '@/app/tournament/types';
 import { TEAM_COLORS } from '@/lib/tournament/team';
-import type { FollowUpResult, RuleSnapshot } from '@/lib/roulette/types';
+import type { CommonRestriction, FollowUpResult, RuleSnapshot } from '@/lib/roulette/types';
 
 export const glass: React.CSSProperties = {
   background: 'rgba(10, 15, 35, 0.65)',
@@ -46,8 +47,11 @@ export function useMyPlayerName(): [string, (name: string) => void] {
 export function RuleChip({ rule, result, compact = false }: { rule: RuleSnapshot | undefined; result?: FollowUpResult; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const name = rule?.name ?? '(不明なルール)';
-  const description = [rule?.description, result?.description && `🎯 ${result.title}\n${result.description}`].filter(d => d?.trim()).join('\n\n');
-  const hasDescription = Boolean(description);
+  // 全カードから引いたカードは、テキストのかわりに画像付きで出す
+  const drawn = result?.card ? { card: result.card, name: result.title, text: result.description }
+    : rule?.card ? { card: rule.card, name: rule.name, text: rule.description } : undefined;
+  const description = [!rule?.card && rule?.description, !result?.card && result?.description && `🎯 ${result.title}\n${result.description}`].filter(d => d && d.trim()).join('\n\n');
+  const hasDescription = Boolean(description || drawn);
   return (
     <div style={{ width: '100%' }}>
       <button
@@ -82,8 +86,24 @@ export function RuleChip({ rule, result, compact = false }: { rule: RuleSnapshot
           }}
         >
           <LinkText text={description} />
+          {drawn && <div style={{ marginTop: description ? '10px' : 0 }}><CardDetail {...drawn} imageWidth={compact ? 110 : 140} /></div>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** 全員共通の縛り。なければ何も出さない */
+export function CommonRestrictions({ items, compact = false }: { items?: CommonRestriction[]; compact?: boolean }) {
+  if (!items?.length) return null;
+  return (
+    <div style={{ marginBottom: '14px' }}>
+      <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: '#86efac', marginBottom: '6px' }}>🌐 全員共通</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+        {items.map(({ id, card: { name, text, ...card }, rule }) => (rule
+          ? <RuleChip key={id} rule={rule} result={{ spinId: id, listName: '', title: name, description: text, card }} compact={compact} />
+          : <RuleChip key={id} rule={{ name, description: text, card }} compact={compact} />))}
+      </div>
     </div>
   );
 }

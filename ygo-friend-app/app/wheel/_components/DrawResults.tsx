@@ -79,6 +79,21 @@ export default function DrawResults({ tournamentId, wheel, icons, disabled, relo
             return (
               <section key={draw.id} aria-label={draw.label} style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                 <h3 style={{ ...title, marginBottom: '8px' }}>{draw.label}</h3>
+                {draw.common?.map(c => (
+                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '8px 10px', padding: '8px 0', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 700, color: '#15803d' }}>🌐 全員共通</span>
+                    <span style={{ flex: 1, minWidth: '160px', fontSize: '0.875rem', color: '#1e293b', overflowWrap: 'anywhere' }}>{c.rule && `${c.rule.name} → `}<b>🃏 {c.card.name}</b></span>
+                    <Button
+                      variant="ghost" disabled={busy} style={{ ...small, color: '#dc2626' }}
+                      onClick={async () => {
+                        if (!(await ask(`全員共通の縛り「${c.card.name}」を取り消しますか？\n大会ページからも消えます。`, { okLabel: '取り消す', danger: true }))) return;
+                        run(`/common?id=${encodeURIComponent(c.id)}`, { method: 'DELETE' }, '全員共通の縛りを取り消しました');
+                      }}
+                    >
+                      🗑️ 取り消す
+                    </Button>
+                  </div>
+                ))}
                 {groupByTeam(wheel, draw.assignments, a => ({ id: a.playerId, name: a.playerName })).map(group => (
                   <div key={group.label ?? 'all'}>
                     {group.label && <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: group.team ? TEAM_COLORS[group.team].solid : '#64748b' }}>{group.label}</div>}

@@ -13,6 +13,7 @@ import PlayerOrder from '@/app/components/PlayerOrder';
 import { MAX_SPINS_PER_PLAYER } from '@/lib/wheel/turns';
 import LinkText from '@/app/components/LinkText';
 import { useConfirm } from '@/app/tournament/admin/_components/useConfirm';
+import CardDetail from '@/app/components/CardDetail';
 import DrawResults from '../_components/DrawResults';
 import WheelSvg from '../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../_components/useWheel';
@@ -240,7 +241,11 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               <div style={{ display: 'inline-block', padding: '6px 18px', borderRadius: '10px', background: plain ? '#fef9c3' : bg, color: plain ? '#854d0e' : text, fontSize: '1.375rem', fontWeight: 800, overflowWrap: 'anywhere' }}>
                 {shownItem.title}
               </div>
-              {shownItem.description && (
+              {shownItem.card ? (
+                <div style={{ marginTop: '12px', fontSize: '0.9375rem', color: '#334155' }}>
+                  <CardDetail card={shownItem.card} name={shownItem.title} text={shownItem.description} showName={false} />
+                </div>
+              ) : shownItem.description && (
                 <p style={{ fontSize: '0.9375rem', color: '#334155', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, marginTop: '10px', textAlign: 'left' }}>
                   <LinkText text={shownItem.description} />
                 </p>

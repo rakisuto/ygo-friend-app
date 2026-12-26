@@ -3,6 +3,7 @@
 import type { SeasonMode, TeamKey } from '@/app/tournament/types';
 import type { TurnProgress } from './turns';
 import type { FollowUpSetting, FollowUpTask } from '@/lib/roulette/types';
+import type { CardRef } from '@/lib/cards/types';
 
 /** リストの1項目 */
 export interface WheelItem {
@@ -15,6 +16,8 @@ export interface WheelItem {
   textColor?: string;
   /** 背景色(#rrggbb)。なければ既定の色(白・グレーの交互) */
   bgColor?: string;
+  /** 全カードから引いたカードのとき(title はカード名、description はテキスト) */
+  card?: CardRef;
 }
 
 /** 保存しておく項目のリスト。回すときにどれか1つを選んでルーレットに反映する */

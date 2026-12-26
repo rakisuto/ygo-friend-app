@@ -2,7 +2,7 @@
 
 import type { PublicDraw } from '@/lib/roulette/types';
 import { groupByTeam, type TeamSource } from '@/lib/tournament/team';
-import { glass, RuleChip, TeamHeading } from './shared';
+import { CommonRestrictions, glass, RuleChip, TeamHeading } from './shared';
 import PlayerIcon, { usePlayerIcons } from '@/app/components/PlayerIcon';
 
 export function formatDate(dateStr?: string) {
@@ -33,6 +33,7 @@ export default function DrawCard({
         {sessionText && <div style={{ fontSize: '0.75rem', color: 'rgba(148,163,184,0.9)', marginTop: '2px' }}>適用: {sessionText}</div>}
       </div>
 
+      <CommonRestrictions items={draw.common} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {groups.map(group => (
       <div key={group.label ?? 'all'}>

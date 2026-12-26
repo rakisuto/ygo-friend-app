@@ -6,6 +6,9 @@ const DISCORD_LIMIT = 1900;
 /** 抽選結果を Discord に投稿する文面 */
 export function buildDrawAnnouncement(draw: Draw, pageUrl?: string, season?: TeamSource): string {
   const lines: string[] = [`🎰 **${draw.label}** 抽選結果`, ''];
+  for (const c of draw.common ?? []) {
+    lines.push(`🌐 **全員共通**：${c.rule ? `${c.rule.name} → ` : ''}🃏 **${c.card.name}**`);
+  }
   for (const group of groupByTeam(season, draw.assignments, a => ({ id: a.playerId, name: a.playerName }))) {
     if (group.label) lines.push(`【${group.label}】`);
     for (const a of group.items) {
@@ -15,8 +18,7 @@ export function buildDrawAnnouncement(draw: Draw, pageUrl?: string, season?: Tea
   }
   // ルールの説明(出たルールだけ、1回ずつ)
   const shown = Array.from(new Set(draw.assignments.flatMap(a => a.ruleIds)));
-  const details = shown
-    .map(id => draw.ruleSnapshots[id])
+  const details = [...(draw.common ?? []).flatMap(c => c.rule ?? []), ...shown.map(id => draw.ruleSnapshots[id])]
     .filter(Boolean)
     .filter(r => r.description.trim())
     .map(r => `> **${r.name}**：${truncate(r.description.replace(/\s+/g, ' ').trim(), 120)}`);

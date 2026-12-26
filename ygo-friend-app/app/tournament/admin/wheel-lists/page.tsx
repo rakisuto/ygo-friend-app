@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { v4 as uuidv4 } from 'uuid';
 import type { RestrictionRule } from '@/lib/roulette/types';
 import { ruleOfItem } from '@/lib/roulette/followup';
+import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
 import type { WheelItem, WheelList } from '@/lib/wheel/types';
 import {
   autoColors, boardItems, readableTextColor, WHEEL_ITEM_DESCRIPTION_MAX, WHEEL_ITEM_TITLE_MAX, WHEEL_LIST_NAME_MAX, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS,
@@ -40,7 +41,8 @@ function ColorPicker({ label, value, onChange }: { label: string; value?: string
 function ItemRuleField({ item, rules, lists, onChange }: { item: WheelItem; rules: RestrictionRule[]; lists: WheelList[]; onChange: (ruleId: string | undefined) => void }) {
   const rule = ruleOfItem(rules, item);
   const sameName = ruleOfItem(rules, { title: item.title });
-  const list = lists.find(l => l.id === rule?.followUp?.listId);
+  const listId = rule?.followUp?.listId;
+  const listName = listId === CARD_LIST_ID ? CARD_LIST_NAME : lists.find(l => l.id === listId)?.name;
   return (
     <div style={{ marginTop: '6px', fontSize: '0.75rem', color: '#64748b' }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -56,7 +58,7 @@ function ItemRuleField({ item, rules, lists, onChange }: { item: WheelItem; rule
         </select>
       </label>
       {rule?.followUp && (
-        <p style={{ fontWeight: 700, color: '#b45309', marginTop: '4px' }}>🎯 止まったら続けて抽選します({list ? `「${list.name}」のリスト` : 'リストは回すときに選ぶ'})</p>
+        <p style={{ fontWeight: 700, color: '#b45309', marginTop: '4px' }}>🎯 止まったら続けて抽選します({listName ? `「${listName}」のリスト` : 'リストは回すときに選ぶ'})</p>
       )}
     </div>
   );

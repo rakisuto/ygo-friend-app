@@ -7,10 +7,21 @@ import { ruleOfItem, followUpTasks, sameTask } from '@/lib/roulette/followup';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import { getWheel, getWheelLists, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
 import { applySpin, spinFinished, toPublicWheel } from '@/lib/wheel/server';
-import { boardItems, excludedFor, WHEEL_MIN_ITEMS, WHEEL_SPIN_MS } from '@/lib/wheel/logic';
-import type { WheelSpin } from '@/lib/wheel/types';
+import { autoColors, boardItems, CARD_WHEEL_SIZE, excludedFor, WHEEL_MIN_ITEMS, WHEEL_SPIN_MS } from '@/lib/wheel/logic';
+import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
+import { drawCards, withText } from '@/lib/cards/source';
+import type { WheelItem, WheelSpin, WheelState } from '@/lib/wheel/types';
 
 type Params = { params: { tournamentId: string } };
+
+/** 全カードから、まだ出ていないカードを選んで盤面を作る。どのカードも同じ確率で出る。テキストは止まるカードの分だけ読み込む */
+async function cardBoard({ picks, avoidCrossDuplicate }: WheelState, playerId: string): Promise<{ items: WheelItem[]; resultId: string }> {
+  const drawn = picks.filter(p => p.listId === CARD_LIST_ID && (avoidCrossDuplicate || p.playerId === playerId)).map(p => Number(p.itemId));
+  const cards = drawCards(CARD_WHEEL_SIZE, new Set(drawn));
+  const result = await withText(cards[randomInt(cards.length)]);
+  const items = cards.map(({ name, ...card }) => ({ id: String(card.cid), title: name, description: card.cid === result.cid ? result.text : '', card }));
+  return { items: autoColors(items), resultId: String(result.cid) };
+}
 
 // 回す。結果はここで決め、見ている全員の画面で同じ位置に止まる。
 // followUp({ drawId, playerId, ruleId })を渡すと、続けて行う抽選として回し、結果をその縛りに付ける
@@ -22,9 +33,12 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!followUp && !sessionId) throw new RouletteError('反映する回を選んでください');
 
     const [lists, season, rules] = await Promise.all([getWheelLists(), getSeason(t), getRules()]);
-    const list = lists.find(l => l.id === listId);
+    const isCards = listId === CARD_LIST_ID;
+    const list = isCards ? { id: CARD_LIST_ID, name: CARD_LIST_NAME, items: [] } : lists.find(l => l.id === listId);
     if (!list) throw new RouletteError('リストを選んでください');
-    const items = boardItems(list.items);
+    // 外部のサイトを待つ間にロックが切れないように、カードはロックの前に決めておく
+    const cards = isCards ? await cardBoard(await getWheel(t.id), followUp ? followUp.playerId : playerId) : undefined;
+    const items = cards?.items ?? boardItems(list.items);
     if (items.length < WHEEL_MIN_ITEMS) throw new RouletteError(`項目が${WHEEL_MIN_ITEMS}件以上あるリストを選んでください`);
 
     let applied: WheelSpin | undefined;
@@ -62,7 +76,7 @@ export async function POST(req: NextRequest, { params }: Params) {
             : `${player.name}さんには、このリストの項目がすべて付いています。リセットするか、別のリストを選んでください`
         );
       }
-      const result = candidates[randomInt(candidates.length)];
+      const result = items.find(i => i.id === cards?.resultId) ?? candidates[randomInt(candidates.length)];
       const spin: WheelSpin = {
         id: uuidv4(),
         listId: list.id,

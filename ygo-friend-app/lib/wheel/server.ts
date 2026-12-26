@@ -4,9 +4,12 @@ import { revalidateTournament } from '@/lib/roulette/api';
 import type { RouletteTournament } from '@/lib/tournament/registry';
 import type { Draw } from '@/lib/roulette/types';
 import { getWheelLists } from './store';
+import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
+import { cardCount } from '@/lib/cards/source';
+import { newSessionDraw } from '@/lib/roulette/draws';
 import { followUpTasks } from '@/lib/roulette/followup';
 import { DEFAULT_SPINS_PER_PLAYER, nextTurn, orderPlayers, startTurn, turnProgress } from './turns';
-import { boardItems, excludedFor, wheelRuleKey } from './logic';
+import { boardItems, CARD_WHEEL_SIZE, excludedFor, wheelRuleKey } from './logic';
 import type { PublicWheel, WheelSpin, WheelState } from './types';
 
 /** 止まり終わったか(画面の演出が終わる少し前から確定扱いにする) */
@@ -31,7 +34,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
 
     const target = spin.followUpFor;
     if (target) {
-      const result = { spinId: spin.id, listName: spin.listName, title: item.title, description: item.description };
+      const result = { spinId: spin.id, listName: spin.listName, title: item.title, description: item.description, ...(item.card ? { card: item.card } : {}) };
       // 回している間に結果が削除されていたら、付ける先がないので何もしない
       await saveRoulette({
         ...roulette,
@@ -49,18 +52,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
 
     let draw = roulette.draws.find(d => d.sessionId === spin.sessionId);
     const isNew = !draw;
-    if (!draw) {
-      draw = {
-        id: `wheel-${spin.sessionId}-${Date.now()}`,
-        label: `${spin.sessionLabel} ルーレット`,
-        sessionId: spin.sessionId,
-        source: 'wheel',
-        assignments: [],
-        ruleSnapshots: {},
-        createdAt: now,
-        updatedAt: now,
-      };
-    }
+    if (!draw) draw = newSessionDraw({ id: spin.sessionId, label: spin.sessionLabel });
     const assignments = [...draw.assignments];
     const idx = assignments.findIndex(a => a.playerId === spin.playerId || a.playerName === spin.playerName);
     if (idx < 0) assignments.push({ playerId: spin.playerId, playerName: spin.playerName, ruleIds: [key] });
@@ -68,7 +60,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
     const next: Draw = {
       ...draw,
       assignments,
-      ruleSnapshots: { ...draw.ruleSnapshots, [key]: { name: item.title, description: item.description, ...(spin.resultFollowUp ? { followUp: spin.resultFollowUp } : {}) } },
+      ruleSnapshots: { ...draw.ruleSnapshots, [key]: { name: item.title, description: item.description, ...(spin.resultFollowUp ? { followUp: spin.resultFollowUp } : {}), ...(item.card ? { card: item.card } : {}) } },
       announcedAt: undefined,
       updatedAt: now,
     };
@@ -109,9 +101,13 @@ export async function restartTurn(t: RouletteTournament, state: WheelState): Pro
   return { ...state, selection: { ...state.selection, playerId: startTurn(players, progress, state.selection.playerId) } };
 }
 
+/** 全カードのルーレットの、回す前の盤面(どのカードが並ぶかは、回すときに決まる) */
+const CARD_PLACEHOLDERS = Array.from({ length: CARD_WHEEL_SIZE }, (_, i) => ({ id: `card-placeholder-${i}`, title: '？', description: '' }));
+
 /** 公開用の状態を作る */
 export async function toPublicWheel(t: RouletteTournament, state: WheelState): Promise<PublicWheel> {
-  const [lists, season, roulette] = await Promise.all([getWheelLists(), getSeason(t), getRoulette(t.id)]);
+  const [ownLists, season, roulette] = await Promise.all([getWheelLists(), getSeason(t), getRoulette(t.id)]);
+  const lists = [...ownLists, { id: CARD_LIST_ID, name: CARD_LIST_NAME, items: CARD_PLACEHOLDERS }];
   const now = Date.now();
   const spin = state.current;
   const sel = state.selection;
@@ -166,7 +162,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
     board,
     followUps,
     nextFollowUp,
-    lists: lists.map(l => ({ id: l.id, name: l.name, count: boardItems(l.items).length })),
+    lists: lists.map(l => ({ id: l.id, name: l.name, count: l.id === CARD_LIST_ID ? cardCount() : boardItems(l.items).length })),
     players: players.map(p => ({ id: p.id, name: p.name, team: p.team })),
     spinsPerPlayer,
     progress: turnProgress(roulette.draws, sel.sessionId, players, spinsPerPlayer),

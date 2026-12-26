@@ -3,7 +3,7 @@
 import type { PublicDraw } from '@/lib/roulette/types';
 import { groupByTeam, type TeamSource } from '@/lib/tournament/team';
 import PlayerName from '@/app/components/PlayerName';
-import { RuleChip, TeamHeading } from './shared';
+import { CommonRestrictions, RuleChip, TeamHeading } from './shared';
 
 /** 「大会結果」タブで、その回に適用する縛りを試合表の上に出すカード */
 export default function SessionRestrictionCard({ draw, season, myName, onOpenTab }: { draw: PublicDraw; season?: TeamSource; myName: string; onOpenTab?: () => void }) {
@@ -29,6 +29,7 @@ export default function SessionRestrictionCard({ draw, season, myName, onOpenTab
           </button>
         )}
       </div>
+        <CommonRestrictions items={draw.common} compact />
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {groupByTeam(season, assignments, a => ({ id: a.playerId, name: a.playerName })).map(group => (
         <div key={group.label ?? 'all'}>

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { FollowUpSetting, Member, RestrictionRule } from '@/lib/roulette/types';
+import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
 import type { WheelList } from '@/lib/wheel/types';
 import { MAX_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
 import { Button, Card, inputStyle, Message, adminFetch } from '../_components/admin-ui';
@@ -67,7 +68,9 @@ function RuleForm({
 function FollowUpField({ rule, lists, onChange }: { rule: RestrictionRule; lists: WheelList[]; onChange: (followUp: FollowUpSetting | null, text: string) => void }) {
   const on = Boolean(rule.followUp);
   const listId = rule.followUp?.listId ?? '';
-  const missing = Boolean(listId) && !lists.some(l => l.id === listId);
+  const isCards = listId === CARD_LIST_ID;
+  const options = [{ id: CARD_LIST_ID, name: CARD_LIST_NAME }, ...lists];
+  const missing = Boolean(listId) && !options.some(l => l.id === listId);
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '6px 10px', flexWrap: 'wrap', marginTop: '8px', fontSize: '0.8125rem' }}>
       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '32px', cursor: 'pointer', color: on ? '#b45309' : '#475569', fontWeight: on ? 700 : 400 }}>
@@ -83,14 +86,14 @@ function FollowUpField({ rule, lists, onChange }: { rule: RestrictionRule; lists
         <select
           aria-label="続けて回すルーレット"
           value={missing ? '' : listId}
-          onChange={e => onChange(e.target.value ? { listId: e.target.value } : {}, `続けて回すルーレットを「${lists.find(l => l.id === e.target.value)?.name ?? '回すときに選ぶ'}」にしました`)}
+          onChange={e => onChange(e.target.value ? { listId: e.target.value } : {}, `続けて回すルーレットを「${options.find(l => l.id === e.target.value)?.name ?? '回すときに選ぶ'}」にしました`)}
           style={{ minHeight: '32px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8125rem', background: '#fff', color: '#1e293b', maxWidth: '100%' }}
         >
           <option value="">{missing ? '(リストが削除されています)' : '回すときに選ぶ'}</option>
-          {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          {options.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       )}
-      {on && listId && !missing && (
+      {on && listId && !missing && !isCards && (
         <Link href={`/tournament/admin/wheel-lists?list=${encodeURIComponent(listId)}`} style={{ color: '#2563eb' }}>リストを編集 ▶</Link>
       )}
     </div>
@@ -153,7 +156,7 @@ export default function RestrictionRulesPage() {
         <p style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '4px', lineHeight: 1.7 }}>
           ここで登録したルールは全大会共通で使えます。抽選で出したいルールは、<Link href="/tournament/admin/wheel-lists" style={{ color: '#2563eb' }}>「ルーレットのリスト」</Link>に入れてください。
           <br />
-          「選ばれた種族の…」のように別の抽選で中身が決まる縛りは、「続けて抽選する」にチェックを入れてください。続けて回すルーレットも「ルーレットのリスト」で作れます。
+          「選ばれた種族の…」のように別の抽選で中身が決まる縛りは、「続けて抽選する」にチェックを入れてください。続けて回すルーレットも「ルーレットのリスト」で作れます。「🃏 全カード」を選ぶと、遊戯王の全カードから1枚を引きます。
         </p>
       </div>
 
