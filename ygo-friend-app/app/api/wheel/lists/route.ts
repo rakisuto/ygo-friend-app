@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import { withLock } from '@/lib/roulette/store';
+import { getRules, withLock } from '@/lib/roulette/store';
 import { ensureSeeded } from '@/lib/roulette/seed';
 import { rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
-import { getWheelLists, saveWheelLists, WHEEL_LISTS_LOCK } from '@/lib/wheel/store';
+import { isRuleList, withCurrentRules } from '@/lib/wheel/rule-list';
+import { getCurrentLists, getWheelLists, saveWheelLists, WHEEL_LISTS_LOCK } from '@/lib/wheel/store';
 import { validateList, WHEEL_MAX_LISTS } from '@/lib/wheel/logic';
 import type { WheelList } from '@/lib/wheel/types';
+
+export const dynamic = 'force-dynamic';
 
 // リスト一覧(公開)
 export async function GET() {
   try {
     await ensureSeeded();
-    return NextResponse.json(await getWheelLists(), { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(await getCurrentLists(), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     return rouletteErrorResponse(e);
   }
@@ -30,11 +33,11 @@ export async function POST(req: NextRequest) {
       const lists = await getWheelLists();
       if (lists.length >= WHEEL_MAX_LISTS) throw new RouletteError(`リストは${WHEEL_MAX_LISTS}個までです`);
       const now = new Date().toISOString();
-      const list: WheelList = { id: uuidv4(), name: v.name, items: v.items, createdAt: now, updatedAt: now };
+      const list: WheelList = { id: uuidv4(), name: v.name, items: v.items, ...(body.syncRules === true ? { syncRules: true } : {}), createdAt: now, updatedAt: now };
       await saveWheelLists([...lists, list]);
       return list;
     });
-    return NextResponse.json(created);
+    return NextResponse.json(withCurrentRules(created, await getRules()));
   } catch (e) {
     return rouletteErrorResponse(e);
   }
@@ -50,11 +53,11 @@ export async function PUT(req: NextRequest) {
       const lists = await getWheelLists();
       const target = lists.find(l => l.id === body.id);
       if (!target) throw new RouletteError('リストが見つかりません。削除された可能性があります', 404);
-      const next: WheelList = { ...target, name: v.name, items: v.items, updatedAt: new Date().toISOString() };
+      const next: WheelList = { ...target, name: v.name, items: v.items, syncRules: isRuleList(target), updatedAt: new Date().toISOString() };
       await saveWheelLists(lists.map(l => (l.id === next.id ? next : l)));
       return next;
     });
-    return NextResponse.json(saved);
+    return NextResponse.json(withCurrentRules(saved, await getRules()));
   } catch (e) {
     return rouletteErrorResponse(e);
   }

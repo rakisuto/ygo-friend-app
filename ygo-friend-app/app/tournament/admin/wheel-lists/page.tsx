@@ -10,6 +10,7 @@ import type { WheelItem, WheelList } from '@/lib/wheel/types';
 import {
   autoColors, boardItems, readableTextColor, WHEEL_ITEM_DESCRIPTION_MAX, WHEEL_ITEM_TITLE_MAX, WHEEL_LIST_NAME_MAX, WHEEL_MAX_ITEMS, WHEEL_MIN_ITEMS,
 } from '@/lib/wheel/logic';
+import { isRuleList, RULE_LIST_NAME } from '@/lib/wheel/rule-list';
 import { ROULETTE_TOURNAMENTS } from '@/lib/tournament/registry';
 import WheelSvg from '@/app/wheel/_components/WheelSvg';
 import { Button, Card, inputStyle, Message, adminFetch } from '../_components/admin-ui';
@@ -139,11 +140,11 @@ export default function WheelListsPage() {
     setError('');
   };
 
-  const create = async (listName: string, fromItems: Omit<WheelItem, 'id'>[] = []) => {
+  const create = async (listName: string, fromItems: Omit<WheelItem, 'id'>[] = [], syncRules = false) => {
     await flush();
     setError('');
     try {
-      const created = await adminFetch<WheelList>('/api/wheel/lists', { method: 'POST', body: JSON.stringify({ name: listName, items: fromItems }) });
+      const created = await adminFetch<WheelList>('/api/wheel/lists', { method: 'POST', body: JSON.stringify({ name: listName, items: fromItems, syncRules }) });
       setLists(prev => [...(prev ?? []), created]);
       setSelectedId(created.id);
       setName(created.name);
@@ -159,6 +160,8 @@ export default function WheelListsPage() {
 
   const current = lists?.find(l => l.id === selectedId);
   const activeRules = rules.filter(r => !r.archived);
+  /** 項目がいつも縛りルールと同じになるリスト(ここでは色だけ変えられる) */
+  const synced = current ? isRuleList(current) : false;
   const linkedRules = activeRules.filter(r => current && r.followUp?.listId === current.id);
 
   /** このリストを「続けて回すルーレット」として縛りルールに紐付ける・外す */
@@ -205,14 +208,13 @@ export default function WheelListsPage() {
             <Button onClick={() => { const n = prompt('新しいリストの名前', ''); if (n?.trim()) create(n.trim()); }}>＋ 新しいリスト</Button>
             <Button
               variant="outline"
-              onClick={async () => {
-                const rules = ((await (await fetch('/api/roulette/rules', { cache: 'no-store' })).json()) as RestrictionRule[]).filter(r => !r.archived);
-                if (rules.length === 0) { setError('縛りルールがありません'); return; }
-                if (!confirm(`今の縛りルール${rules.length}個から、新しいリストを作りますか？`)) return;
-                create('縛りルール', rules.slice(0, WHEEL_MAX_ITEMS).map(r => ({ ruleId: r.id, title: r.name, description: r.description })));
+              onClick={() => {
+                const existing = lists?.find(isRuleList);
+                if (existing) { open(existing.id); return; }
+                create(RULE_LIST_NAME, [], true);
               }}
             >
-              ⛓️ 縛りルールから作成
+              ⛓️ 縛りルールのリスト
             </Button>
           </div>
         </Card>
@@ -288,6 +290,11 @@ export default function WheelListsPage() {
                 <Button variant="outline" disabled={items.length === 0} onClick={() => change(name, items.map(i => ({ ...i, bgColor: undefined, textColor: undefined })))}>色をすべてなしにする</Button>
               </div>
 
+              {synced && (
+                <p style={{ fontSize: '0.8125rem', color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '10px 12px', marginBottom: '12px', lineHeight: 1.7 }}>
+                  ⛓️ 登録中の縛りルールがそのまま入ります。追加・修正・削除は<Link href="/tournament/admin/restrictions" style={{ color: '#2563eb' }}>縛りルール管理</Link>で行うと、自動で反映されます。ここでは色だけ変えられます。
+                </p>
+              )}
               <ul style={{ padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {items.map((item, i) => (
                   <li key={item.id} style={{ listStyle: 'none', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 12px', borderLeft: `6px solid ${item.bgColor ?? '#e2e8f0'}` }}>
@@ -297,6 +304,7 @@ export default function WheelListsPage() {
                         value={item.title}
                         maxLength={WHEEL_ITEM_TITLE_MAX}
                         placeholder="タイトル"
+                        readOnly={synced}
                         autoFocus={!item.title && i === items.length - 1}
                         onChange={e => updateItem(item.id, { title: e.target.value })}
                         onBlur={flush}
@@ -305,7 +313,7 @@ export default function WheelListsPage() {
                           background: item.bgColor ?? '#fff', color: item.textColor ?? (item.bgColor ? readableTextColor(item.bgColor) : '#1e293b'),
                         }}
                       />
-                      <button
+                      {!synced && <button
                         type="button"
                         aria-label="削除"
                         onMouseDown={e => e.preventDefault()}
@@ -313,18 +321,19 @@ export default function WheelListsPage() {
                         style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', color: '#94a3b8', padding: '4px 6px', minWidth: '32px', minHeight: '32px' }}
                       >
                         🗑️
-                      </button>
+                      </button>}
                     </div>
                     <textarea
                       value={item.description}
                       maxLength={WHEEL_ITEM_DESCRIPTION_MAX}
-                      placeholder="詳細(任意)"
+                      placeholder={synced ? '' : '詳細(任意)'}
+                      readOnly={synced}
                       rows={item.description ? Math.min(5, item.description.split('\n').length + 1) : 1}
                       onChange={e => updateItem(item.id, { description: e.target.value })}
                       onBlur={flush}
                       style={{ ...inputStyle, marginTop: '6px', fontSize: '0.875rem', fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.6 }}
                     />
-                    <ItemRuleField item={item} rules={activeRules} lists={lists ?? []} onChange={ruleId => updateItem(item.id, { ruleId })} />
+                    {!synced && <ItemRuleField item={item} rules={activeRules} lists={lists ?? []} onChange={ruleId => updateItem(item.id, { ruleId })} />}
                     <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginTop: '6px' }}>
                       <ColorPicker label="文字色" value={item.textColor} onChange={v => updateItem(item.id, { textColor: v })} />
                       <ColorPicker
@@ -336,7 +345,7 @@ export default function WheelListsPage() {
                   </li>
                 ))}
               </ul>
-              <button
+              {!synced && <button
                 type="button"
                 disabled={items.length >= WHEEL_MAX_ITEMS}
                 onClick={() => change(name, [...items, { id: uuidv4(), title: '', description: '' }])}
@@ -347,7 +356,7 @@ export default function WheelListsPage() {
                 }}
               >
                 {items.length >= WHEEL_MAX_ITEMS ? `項目は${WHEEL_MAX_ITEMS}個までです` : '＋ 項目を追加'}
-              </button>
+              </button>}
             </Card>
 
             <Card>

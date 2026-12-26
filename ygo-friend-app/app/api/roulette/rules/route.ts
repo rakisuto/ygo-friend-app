@@ -6,6 +6,8 @@ import { MAX_RULES, validateRuleText as validateText } from '@/lib/roulette/draw
 import { CARD_LIST_ID, MAX_CARDS_PER_RULE } from '@/lib/cards/types';
 import type { FollowUpSetting, RestrictionRule } from '@/lib/roulette/types';
 
+export const dynamic = 'force-dynamic';
+
 function errorResponse(e: unknown) {
   if (e instanceof LockError) return NextResponse.json({ error: e.message }, { status: 409 });
   const message = e instanceof Error ? e.message : String(e);

@@ -25,6 +25,8 @@ export interface WheelList {
   id: string;
   name: string;
   items: WheelItem[];
+  /** true なら、項目はいつも登録中の縛りルールと同じになる(保存してある項目は色だけ使う) */
+  syncRules?: boolean;
   createdAt: string;
   updatedAt: string;
 }
