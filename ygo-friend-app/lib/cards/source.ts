@@ -1,11 +1,11 @@
 // 全カードの一覧と、カードのテキストの読み込み(サーバー専用)。
-// 一覧(data/cards.json)は scripts/update-cards.mjs で作る。テキストは引いたカードの分だけ公式サイトから読む
+// 一覧(data/cards.json)は scripts/update-cards.mjs で作る。テキストと画像は引いたカードの分だけ公式サイトから読む
 import { randomInt } from 'crypto';
 import cardRows from '@/data/cards.json';
 import { RouletteError } from '@/lib/roulette/api';
 import { cardPageUrl, type YgoCardInfo } from './types';
 
-/** [cid, カード名, 画像の番号] */
+/** [cid, カード名, YGOPRODeck のカード番号] */
 const CARDS = cardRows as unknown as [number, string, number?][];
 const TIMEOUT_MS = 4000;
 
@@ -13,11 +13,15 @@ export const cardCount = () => CARDS.length;
 
 type CardName = Omit<YgoCardInfo, 'text'>;
 
-const toCard = ([cid, name, imageId]: (typeof CARDS)[number]): CardName => ({
-  cid,
-  name,
-  ...(imageId ? { imageUrl: `https://images.ygoprodeck.com/images/cards/${imageId}.jpg` } : {}),
-});
+const toCard = ([cid, name]: (typeof CARDS)[number]): CardName => ({ cid, name });
+
+/** YGOPRODeck のカード番号(公式サイトから読めないときの代わりに使う) */
+const deckId = (cid: number) => CARDS.find(c => c[0] === cid)?.[2];
+
+export function fallbackImageUrl(cid: number): string | undefined {
+  const id = deckId(cid);
+  return id ? `https://images.ygoprodeck.com/images/cards/${id}.jpg` : undefined;
+}
 
 /** 全カードから、重ならないように n 枚をランダムに選ぶ。excluded の cid は選ばない */
 export function drawCards(n: number, excluded: Set<number> = new Set()): CardName[] {
@@ -36,15 +40,35 @@ export function findCard(cid: number): CardName | undefined {
 
 /** カードにテキストを付ける。公式サイトから読めなければ、英語のテキストで代用する */
 export async function withText(card: CardName): Promise<YgoCardInfo> {
-  const text = (await officialText(card.cid)) ?? (await englishText(card));
+  const text = (await officialText(card.cid)) ?? (await englishText(card.cid));
   if (!text) throw new RouletteError(`「${card.name}」のテキストを読み込めませんでした。もう一度お試しください`, 502);
   return { ...card, text };
 }
 
-async function officialText(cid: number): Promise<string | undefined> {
+async function officialPage(cid: number): Promise<string | undefined> {
   try {
     const res = await fetch(cardPageUrl(cid), { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
-    return res.ok ? parseOfficialText(await res.text()) : undefined;
+    return res.ok ? await res.text() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function officialText(cid: number): Promise<string | undefined> {
+  const html = await officialPage(cid);
+  return html && parseOfficialText(html);
+}
+
+/** 公式サイトの日本語版の画像(PNG)。画像の URL にはカードごとの鍵(enc)が要るので、カードのページから読み取る */
+export async function officialImage(cid: number): Promise<ArrayBuffer | undefined> {
+  const path = (await officialPage(cid))?.match(new RegExp(`get_image\\.action\\?type=2&cid=${cid}&ciid=\\d+&enc=[\\w-]+`))?.[0];
+  if (!path) return undefined;
+  try {
+    // 言語を指定しないと、英語版の画像が返ってくる
+    const res = await fetch(`https://www.db.yugioh-card.com/yugiohdb/${path}&request_locale=ja`, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const data = res.ok ? await res.arrayBuffer() : undefined;
+    // エラーのページが返ってきたときに、画像として出さない
+    return data && Buffer.from(data).subarray(1, 4).toString() === 'PNG' ? data : undefined;
   } catch {
     return undefined;
   }
@@ -69,8 +93,8 @@ function decode(s: string): string {
     .trim();
 }
 
-async function englishText({ imageUrl }: CardName): Promise<string | undefined> {
-  const id = imageUrl?.match(/(\d+)\.jpg$/)?.[1];
+async function englishText(cid: number): Promise<string | undefined> {
+  const id = deckId(cid);
   if (!id) return undefined;
   try {
     const res = await fetch(`https://db.ygoprodeck.com/api/v7/cardinfo.php?id=${id}`, { cache: 'no-store', signal: AbortSignal.timeout(TIMEOUT_MS) });

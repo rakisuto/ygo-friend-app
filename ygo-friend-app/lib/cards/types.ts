@@ -3,7 +3,6 @@
 /** カードを見分ける情報。cid は公式カードデータベースのカード番号 */
 export interface CardRef {
   cid: number;
-  imageUrl?: string;
 }
 
 export interface YgoCardInfo extends CardRef {

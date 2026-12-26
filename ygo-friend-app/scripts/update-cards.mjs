@@ -1,6 +1,7 @@
 // 全カードの一覧(data/cards.json)を作り直す。新しいカードが出たら実行してコミットする。
 //   node scripts/update-cards.mjs
-// カード名は公式カードデータベース、画像の番号は YGOPRODeck から取る。テキストは入れない(引いたときに読み込む)。
+// カード名は公式カードデータベース、予備の画像・テキストを読むための番号は YGOPRODeck から取る。
+// テキストと画像は入れない(引いたときに公式サイトから読み込む)。
 import { writeFile } from 'node:fs/promises';
 
 const PAGE_SIZE = 100;
@@ -48,7 +49,7 @@ await Promise.all(Array.from({ length: WORKERS }, async () => {
 }));
 if (names.size !== total) throw new Error(`件数が合いません(公式 ${total} 件、取得 ${names.size} 件)。もう一度実行してください`);
 
-// 1枚につき [cid, カード名, 画像の番号]。画像がないカードは番号なし
+// 1枚につき [cid, カード名, YGOPRODeck の番号]。YGOPRODeck にないカードは番号なし
 const cards = [...names].sort((a, b) => a[0] - b[0]).map(([cid, name]) => (imageIds.has(cid) ? [cid, name, imageIds.get(cid)] : [cid, name]));
 await writeFile(new URL('../data/cards.json', import.meta.url), `[\n${cards.map(c => JSON.stringify(c)).join(',\n')}\n]\n`);
-console.log(`${cards.length}枚を保存しました(画像なし ${cards.filter(c => c.length < 3).length}枚)`);
+console.log(`${cards.length}枚を保存しました(YGOPRODeck の番号なし ${cards.filter(c => c.length < 3).length}枚)`);
