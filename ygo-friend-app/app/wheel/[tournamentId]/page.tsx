@@ -14,6 +14,8 @@ import PlayerOrder from '@/app/components/PlayerOrder';
 import { MAX_SPINS_PER_PLAYER } from '@/lib/wheel/turns';
 import LinkText from '@/app/components/LinkText';
 import { useConfirm } from '@/app/tournament/admin/_components/useConfirm';
+import { CARD_LIST_ID } from '@/lib/cards/types';
+import CardStage from '@/app/components/CardStage';
 import CardDetail from '@/app/components/CardDetail';
 import DrawResults from '../_components/DrawResults';
 import WheelSvg from '../_components/WheelSvg';
@@ -189,14 +191,20 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         ) : <span style={{ color: '#94a3b8', fontSize: '0.9375rem' }}>👤 メンバー未選択</span>}
       </div>
 
-      <WheelSvg
+      {board?.listId === CARD_LIST_ID ? (
+        <CardStage
+          cids={(!spinning && shownSpin?.listId === CARD_LIST_ID ? shownSpin.items : board.items).flatMap(i => i.card?.cid ?? [])}
+          drawing={spinning}
+          result={shownSpin?.listId === CARD_LIST_ID && shownItem?.card ? { cid: shownItem.card.cid, name: shownItem.title } : undefined}
+        />
+      ) : <WheelSvg
         items={board?.items ?? []}
         excludedIds={board?.excludedItemIds ?? []}
         rotation={rotation}
         transitionMs={transitionMs}
         rotorRef={rotorRef}
         highlightId={!spinning && shownSpin && board?.listId === shownSpin.listId ? shownSpin.resultItemId : undefined}
-      />
+      />}
       {board && board.items.length === 0 && (
         <p style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.875rem', marginTop: '8px' }}>このリストには項目がありません</p>
       )}
