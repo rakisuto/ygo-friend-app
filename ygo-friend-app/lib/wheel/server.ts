@@ -140,6 +140,23 @@ export function blockedItems(
   return items.filter(i => picked.includes(i.id) || held.has(i.title.trim()) || (i.ruleId && held.has(`rule:${i.ruleId}`))).map(i => i.id);
 }
 
+/** それぞれの項目を引いた人の名前。ルーレットの記録に加えて、その回に手動で付いた縛りも見る */
+function takenBy(state: WheelState, draws: Draw[], boards: { listId: string; items: WheelItem[]; sessionId?: string }[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const { listId, items, sessionId } of boards) {
+    const draw = draws.find(d => d.sessionId === sessionId);
+    const held = (draw?.assignments ?? []).map(a => ({ name: a.playerName, rules: heldRules(draw, a.playerId, false) }));
+    for (const i of items) {
+      const names = [
+        ...state.picks.filter(p => p.listId === listId && p.itemId === i.id).map(p => p.playerName),
+        ...held.filter(h => h.rules.has(i.title.trim()) || (i.ruleId && h.rules.has(`rule:${i.ruleId}`))).map(h => h.name),
+      ];
+      if (names.length > 0) out[i.id] = Array.from(new Set([...(out[i.id] ?? []), ...names]));
+    }
+  }
+  return out;
+}
+
 /** 全カードのルーレットの、回す前の盤面(どのカードが並ぶかは、回すときに決まる) */
 const CARD_PLACEHOLDERS = Array.from({ length: CARD_WHEEL_SIZE }, (_, i) => ({ id: `card-placeholder-${i}`, title: '？', description: '' }));
 
@@ -208,6 +225,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
     picks: state.picks,
     current: spin,
     board,
+    takenBy: takenBy(state, roulette.draws, [...(board ? [{ ...board, sessionId: sel.sessionId }] : []), ...(spin ? [spin] : [])]),
     followUps,
     nextFollowUp,
     lists: lists.map(l => ({ id: l.id, name: l.name, count: l.id === CARD_LIST_ID ? cardCount() : boardItems(l.items).length })),

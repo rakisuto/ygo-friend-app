@@ -5,9 +5,11 @@ import { landingAngle } from '@/lib/wheel/logic';
 import type { PublicWheel, WheelSpin } from '@/lib/wheel/types';
 import { adminFetch } from '@/app/tournament/admin/_components/admin-ui';
 import BgmControl from './BgmControl';
+import type { TakenLabel } from './WheelSvg';
 import { audioReady, playFanfare, playStart, playTick, unlockAudio } from './sound';
 
 const SOUND_KEY = 'ygo:wheelSound';
+const TAKEN_KEY = 'ygo:wheelTakenLabel';
 const POLL_MS = 2000;
 /** 止まったあと、次の人に切り替えずに結果を見せておく時間 */
 const HOLD_MS = 5000;
@@ -199,6 +201,33 @@ export function useWheel(tournamentId: string, operating: boolean) {
     base, data, loadError, rotation, transitionMs, rotorRef, spinning, shownSpin, setShownSpin, holding,
     busy, error, call, apply, soundOn, audioOk, toggleSound,
   };
+}
+
+const TAKEN_LABELS: Record<TakenLabel, string> = { both: 'アイコンと名前', icon: 'アイコンだけ', name: '名前だけ', off: '出さない' };
+
+/** 引いた項目に、引いた人をどう出すか(端末ごとに覚える) */
+export function useTakenLabel() {
+  const [label, setLabel] = useState<TakenLabel>('both');
+  useEffect(() => {
+    const saved = localStorage.getItem(TAKEN_KEY);
+    if (saved && saved in TAKEN_LABELS) setLabel(saved as TakenLabel);
+  }, []);
+  const change = (next: TakenLabel) => {
+    setLabel(next);
+    localStorage.setItem(TAKEN_KEY, next);
+  };
+  return [label, change] as const;
+}
+
+export function TakenLabelSelect({ value, onChange }: { value: TakenLabel; onChange: (v: TakenLabel) => void }) {
+  return (
+    <label style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', marginBottom: '10px', fontSize: '0.8125rem', color: '#64748b' }}>
+      引いた人の表示
+      <select value={value} onChange={e => onChange(e.target.value as TakenLabel)} style={{ minHeight: '36px', padding: '4px 10px', borderRadius: '999px', border: '1px solid #cbd5e1', background: '#fff', color: '#1e293b', fontSize: '0.8125rem', fontWeight: 700, fontFamily: 'inherit' }}>
+        {Object.entries(TAKEN_LABELS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+      </select>
+    </label>
+  );
 }
 
 export function SoundToggle({ wheel }: { wheel: ReturnType<typeof useWheel> }) {

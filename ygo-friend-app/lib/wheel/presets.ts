@@ -11,10 +11,11 @@ const TYPES: [string, string][] = [
   ['爬虫類族', 'reptile'], ['炎族', 'pyro'], ['魔法使い族', 'spellcaster'], ['水族', 'aqua'],
 ];
 
-/** ruleName は、最初に紐付ける縛りルールの名前 */
-export const PRESET_LISTS: { id: string; name: string; ruleName: string; items: { title: string; description: string }[] }[] = [
+/** ruleName は、最初に紐付ける縛りルールの名前(なければ紐付けない) */
+export const PRESET_LISTS: { id: string; name: string; ruleName?: string; items: { title: string; description: string }[] }[] = [
   { id: 'preset-type', name: '種族', ruleName: 'モンスターマニア', items: TYPES.map(([title, slug]) => ({ title, description: typeUrl(slug) })) },
   { id: 'preset-level', name: 'レベル', ruleName: 'レベルマニア', items: range(1, 10).map(n => ({ title: `レベル${n}`, description: '' })) },
   { id: 'preset-ex', name: 'EXデッキのカテゴリ', ruleName: 'EX縛り', items: ['融合', 'シンクロ', 'エクシーズ', 'リンク'].map(title => ({ title, description: '' })) },
   { id: 'preset-deck-size', name: 'デッキ枚数', ruleName: 'デッキ枚数ランダム', items: range(40, 60).map(n => ({ title: `${n}枚`, description: '' })) },
+  { id: 'preset-ex-size', name: 'EX枚数', items: range(5, 15).map(n => ({ title: `${n}枚`, description: '' })) },
 ];

@@ -12,11 +12,13 @@ import type { Member, RestrictionRule } from './types';
  * v2: 「提出 → 承認」方式をやめたための移行。
  *     承認待ち・却下の提出をそのままルールにし、すべてのルールに登録したメンバーの ID を付ける
  * v3: 続けて回すルーレットのリスト(種族・レベルなど)を登録し、対応する縛りルールに紐付ける
+ * v4: EX枚数のリストを追加する
  */
 const SEED_LOCK = 'restriction:seed';
 const V1_FLAG = 'restriction:seed:v1';
 const V2_FLAG = 'restriction:seed:v2';
 const V3_FLAG = 'restriction:seed:v3';
+const V4_FLAG = 'restriction:seed:v4';
 const INITIAL_MEMBERS = ['イース', 'ひろあき', 'たむさん', 'わさび'];
 const OWNER_OF_EXISTING_RULES = 'わさび';
 
@@ -77,10 +79,11 @@ async function seedV2(now: string) {
   });
 }
 
-async function seedV3(now: string) {
+/** 用意したリストのうち、まだないものを登録する */
+async function addPresetLists(presets: typeof PRESET_LISTS, now: string) {
   await withLock(WHEEL_LISTS_LOCK, async () => {
     const lists = await getWheelLists();
-    const added = PRESET_LISTS
+    const added = presets
       .filter(p => !lists.some(l => l.id === p.id))
       .slice(0, Math.max(0, WHEEL_MAX_LISTS - lists.length))
       .map(p => ({
@@ -92,6 +95,10 @@ async function seedV3(now: string) {
       }));
     if (added.length) await saveWheelLists([...lists, ...added]);
   });
+}
+
+async function seedV3(now: string) {
+  await addPresetLists(PRESET_LISTS, now);
   await withLock(RULES_LOCK, async () => {
     const rules = await getRules();
     // すでに「続けて抽選」を設定してあるルールは変えない
@@ -105,7 +112,7 @@ async function seedV3(now: string) {
 
 export async function ensureSeeded(): Promise<void> {
   if (done) return;
-  if (await kv.get(V3_FLAG)) {
+  if (await kv.get(V4_FLAG)) {
     done = true;
     return;
   }
@@ -122,6 +129,11 @@ export async function ensureSeeded(): Promise<void> {
     if (!(await kv.get(V3_FLAG))) {
       await seedV3(now);
       await kv.set(V3_FLAG, now);
+    }
+    if (!(await kv.get(V4_FLAG))) {
+      // 使わないので消したリストが戻らないように、今回の分だけを足す
+      await addPresetLists(PRESET_LISTS.filter(p => p.id === 'preset-ex-size'), now);
+      await kv.set(V4_FLAG, now);
     }
   });
   done = true;
