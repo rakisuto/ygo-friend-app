@@ -374,10 +374,20 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           <div>
             <label htmlFor="w-spins" style={labelStyle}>1人が回す回数</label>
             <select id="w-spins" value={spins} disabled={busy || spinning} onChange={e => select({ spinsPerPlayer: Number(e.target.value) })} style={selectStyle}>
-              {Array.from({ length: MAX_SPINS_PER_PLAYER }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}回(終わったら次の人へ)</option>)}
+              {Array.from({ length: MAX_SPINS_PER_PLAYER }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}回{data.snakeOrder && n > 1 ? '' : '(終わったら次の人へ)'}</option>)}
               <option value={0}>決めない(自動で次の人に進めない)</option>
             </select>
           </div>
+          {spins > 1 && (
+            <div>
+              <label htmlFor="w-snake" style={labelStyle}>交代のしかた</label>
+              <select id="w-snake" value={data.snakeOrder ? 'snake' : 'all'} disabled={busy || spinning} onChange={e => select({ snakeOrder: e.target.value === 'snake' })} style={selectStyle}>
+                <option value="all">1人が{spins}回続けて回してから交代</option>
+                <option value="snake">1回ずつ交代し、最後の人で折り返す</option>
+              </select>
+              {data.snakeOrder && <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '4px' }}>1周目は順番どおり、2周目は逆の順番…と進みます。折り返しの人は続けて2回回します。</p>}
+            </div>
+          )}
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.875rem', color: '#334155', cursor: 'pointer' }}>
             <input
               type="checkbox"

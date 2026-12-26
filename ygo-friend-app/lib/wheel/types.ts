@@ -98,6 +98,8 @@ export interface WheelState {
   order?: string[];
   /** 1人が回す回数。終わったら自動で次の人に切り替える。0 なら切り替えない */
   spinsPerPlayer?: number;
+  /** true なら1個ずつ交代し、最後の人まで行ったら折り返す(1→4、4→1、…) */
+  snakeOrder?: boolean;
   version: number;
   updatedAt: string;
 }
@@ -128,6 +130,7 @@ export interface PublicWheel {
   players: { id: string; name: string; team?: TeamKey }[];
   /** 決めた順番に並んでいる。progress は選んでいる回での進み具合 */
   spinsPerPlayer: number;
+  snakeOrder: boolean;
   progress: Record<string, TurnProgress>;
   /** 1人の抽選が終わるたびに Discord に通知するか */
   notifyEach: boolean;
