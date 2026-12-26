@@ -10,7 +10,7 @@ import { getMembers, getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LO
 import type { Assignment, TournamentRoulette } from './types';
 
 /** 通知した内容の控え。結果が変わったら、もう一度通知するために使う */
-const signature = (a: Assignment) => a.ruleIds.map(id => `${id}=${a.followUps?.[id]?.spinId ?? ''}`).join(',');
+const signature = (a: Assignment) => a.ruleIds.map(id => `${id}=${(a.followUps?.[id] ?? []).map(r => r.spinId).join('+')}`).join(',');
 
 export type NotifyResult = { sent: number; error?: string };
 

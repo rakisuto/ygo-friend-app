@@ -3,6 +3,7 @@
 import type { SeasonMode, TeamKey } from '@/app/tournament/types';
 import type { TurnProgress } from './turns';
 import type { FollowUpSetting, FollowUpTask } from '@/lib/roulette/types';
+import type { CardRef } from '@/lib/cards/types';
 
 /** リストの1項目 */
 export interface WheelItem {
@@ -15,6 +16,8 @@ export interface WheelItem {
   textColor?: string;
   /** 背景色(#rrggbb)。なければ既定の色(白・グレーの交互) */
   bgColor?: string;
+  /** 全カードから引いたカードのとき(title はカード名、description はテキスト) */
+  card?: CardRef;
 }
 
 /** 保存しておく項目のリスト。回すときにどれか1つを選んでルーレットに反映する */
@@ -51,6 +54,8 @@ export interface WheelSpin {
   resultFollowUp?: FollowUpSetting;
   /** 続けて行う抽選として回したとき、どの縛りの分か */
   followUpFor?: Pick<FollowUpTask, 'drawId' | 'playerId' | 'ruleId' | 'ruleName'>;
+  /** 引き直しのとき、置き換える前の結果。spinId は続けて行う抽選の結果、なければ縛りそのものを置き換える */
+  replaces?: { ruleId: string; spinId?: string };
   /** 大会の縛りルール(第N回)に反映したか */
   applied: boolean;
 }

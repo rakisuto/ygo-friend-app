@@ -3,7 +3,8 @@
 import { useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { findRouletteTournament } from '@/lib/tournament/registry';
-import { segmentColors, WHEEL_MIN_ITEMS } from '@/lib/wheel/logic';
+import { segmentColors, WHEEL_MIN_ITEMS, wheelRuleKey } from '@/lib/wheel/logic';
+import { isTaskDone } from '@/lib/roulette/followup';
 import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import type { FollowUpTask } from '@/lib/roulette/types';
 import type { PublicWheel } from '@/lib/wheel/types';
@@ -13,6 +14,7 @@ import PlayerOrder from '@/app/components/PlayerOrder';
 import { MAX_SPINS_PER_PLAYER } from '@/lib/wheel/turns';
 import LinkText from '@/app/components/LinkText';
 import { useConfirm } from '@/app/tournament/admin/_components/useConfirm';
+import CardDetail from '@/app/components/CardDetail';
 import DrawResults from '../_components/DrawResults';
 import WheelSvg from '../_components/WheelSvg';
 import { SoundToggle, useWheel } from '../_components/useWheel';
@@ -76,7 +78,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
   const task = spinning ? undefined : data?.nextFollowUp;
   const taskListId = task && (sel?.followUpListId ?? task.listId);
   const taskList = data?.lists.find(l => l.id === taskListId);
-  const otherTask = task ? undefined : data?.followUps.find(f => !f.result);
+  const otherTask = task ? undefined : data?.followUps.find(f => !isTaskDone(f));
   const resume = (f: FollowUpTask) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     select({ playerId: f.playerId, sessionId: f.sessionId });
@@ -113,12 +115,16 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
       : { listId: sel?.listId, playerId: sel?.playerId, sessionId: sel?.sessionId };
     call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify(body) }));
   };
-  const redoFollowUp = async () => {
-    if (!shownSpin?.followUpFor || !shownItem) return;
-    if (!(await ask(`いまの結果「${shownItem.title}」を取り消して、回し直しますか？`, { okLabel: '回し直す' }))) return;
-    const { drawId, playerId, ruleId } = shownSpin.followUpFor;
+  const redo = async (title: string, body: Record<string, unknown>) => {
+    if (!(await ask(`いまの結果「${title}」を取り消して、回し直しますか？`, { okLabel: '回し直す' }))) return;
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify({ listId: shownSpin.listId, followUp: { drawId, playerId, ruleId }, redo: true }) }));
+    call(() => adminFetch<PublicWheel>(`${base}/spin`, { method: 'POST', body: JSON.stringify(body) }));
+  };
+  const redoShown = () => {
+    if (!shownSpin || !shownItem) return;
+    redo(shownItem.title, shownSpin.followUpFor
+      ? { listId: shownSpin.listId, followUp: shownSpin.followUpFor, redoSpinId: shownSpin.id }
+      : { redoCard: { playerId: shownSpin.playerId, sessionId: shownSpin.sessionId, ruleId: wheelRuleKey(shownSpin) } });
   };
   const spinDisabled = busy || spinning || (applying ? !applyLate : !!spinBlocker);
   const spinLabel = spinning
@@ -126,7 +132,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
     : applying
       ? (applyLate ? '結果を反映する' : '反映しています...')
       : task
-        ? `🎯 続けて「${taskList?.name ?? '?'}」を回す`
+        ? `🎯 続けて「${taskList?.name ?? '?'}」を回す${task.count > 1 ? `(${task.results.length + 1}/${task.count}枚目)` : ''}`
         : playerName ? `🎡 ${playerName}さんの分を${allDone ? '追加で' : ''}回す` : '🎡 回す';
   const spinColor = spinDisabled ? '#cbd5e1' : allDone && !task ? '#64748b' : task ? '#d97706' : '#dc2626';
 
@@ -240,7 +246,11 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               <div style={{ display: 'inline-block', padding: '6px 18px', borderRadius: '10px', background: plain ? '#fef9c3' : bg, color: plain ? '#854d0e' : text, fontSize: '1.375rem', fontWeight: 800, overflowWrap: 'anywhere' }}>
                 {shownItem.title}
               </div>
-              {shownItem.description && (
+              {shownItem.card ? (
+                <div style={{ marginTop: '12px', fontSize: '0.9375rem', color: '#334155' }}>
+                  <CardDetail card={shownItem.card} name={shownItem.title} text={shownItem.description} showName={false} />
+                </div>
+              ) : shownItem.description && (
                 <p style={{ fontSize: '0.9375rem', color: '#334155', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.7, marginTop: '10px', textAlign: 'left' }}>
                   <LinkText text={shownItem.description} />
                 </p>
@@ -248,8 +258,8 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
               <p style={{ fontSize: '0.75rem', color: '#15803d', marginTop: '10px' }}>
                 {shownSpin.applied || data?.current?.applied ? `✓ ${shownSpin.playerName}さんの${shownSpin.sessionLabel}の縛りルールに${shownSpin.followUpFor ? '反映' : '追加'}しました` : '縛りルールに追加しています...'}
               </p>
-              {panelOpen && shownSpin.followUpFor && !applying && (
-                <button type="button" disabled={busy} onClick={redoFollowUp} style={{ marginTop: '8px', background: 'none', border: 'none', color: '#64748b', fontSize: '0.8125rem', textDecoration: 'underline', fontFamily: 'inherit', cursor: 'pointer', padding: '6px' }}>
+              {panelOpen && (shownSpin.followUpFor || shownItem.card) && !applying && (
+                <button type="button" disabled={busy} onClick={redoShown} style={{ marginTop: '8px', background: 'none', border: 'none', color: '#64748b', fontSize: '0.8125rem', textDecoration: 'underline', fontFamily: 'inherit', cursor: 'pointer', padding: '6px' }}>
                   🔄 この結果を取り消して回し直す
                 </button>
               )}
@@ -431,6 +441,7 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
           reloadKey={`${data.version}:${holding}`}
           ask={ask}
           onResume={resume}
+          onRedo={redo}
           onChanged={cleared => {
             call(() => adminFetch<PublicWheel>(base)).then(() => cleared && setShownSpin(null));
           }}

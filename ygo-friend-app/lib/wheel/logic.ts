@@ -12,6 +12,8 @@ export const WHEEL_LIST_NAME_MAX = 30;
 export const WHEEL_ITEM_TITLE_MAX = RULE_NAME_MAX;
 export const WHEEL_ITEM_DESCRIPTION_MAX = RULE_DESCRIPTION_MAX;
 export const WHEEL_SPIN_MS = 6500;
+/** 全カードのルーレットで、1回ごとに盤面に並べる枚数 */
+export const CARD_WHEEL_SIZE = 12;
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { Season } from '@/app/tournament/types';
 import { groupByTeam } from '@/lib/tournament/team';
 import type { PublicRoulette } from '@/lib/roulette/types';
-import { glass, RuleChip, TeamHeading, useMyPlayerName } from './shared';
+import { CommonRestrictions, glass, RuleChip, TeamHeading, useMyPlayerName } from './shared';
 import PlayerName from '@/app/components/PlayerName';
 import DrawCard, { formatDate } from './DrawCard';
 
@@ -92,6 +92,12 @@ export default function RestrictionTab({ roulette, season }: Props) {
 
       {view === 'player' && draws.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {[...draws].reverse().filter(d => d.common?.length).map(d => (
+          <div key={d.id} style={{ ...glass, padding: '14px 14px 0' }}>
+            <div style={{ fontSize: '0.75rem', color: 'rgba(148,163,184,0.95)', marginBottom: '6px' }}>{sessionText(d.sessionId) ?? d.label}</div>
+            <CommonRestrictions items={d.common} compact />
+          </div>
+        ))}
         {groupByTeam(season, players, p => p).map(group => (
         <div key={group.label ?? 'all'}>
         <TeamHeading team={group.team} label={group.label} />
@@ -119,7 +125,7 @@ export default function RestrictionTab({ roulette, season }: Props) {
                             {draw.label}{sessionText(draw.sessionId) ? ` / ${sessionText(draw.sessionId)}` : ''}
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            {assignment.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} result={assignment.followUps?.[id]} compact />)}
+                            {assignment.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} results={assignment.followUps?.[id]} compact />)}
                           </div>
                         </div>
                       ))}

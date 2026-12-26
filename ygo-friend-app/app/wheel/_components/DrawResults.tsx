@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import type { Draw, FollowUpTask, TournamentRoulette } from '@/lib/roulette/types';
 import type { PublicWheel } from '@/lib/wheel/types';
-import { isFollowUpPending } from '@/lib/roulette/followup';
+import { isFollowUpPending, isTaskDone } from '@/lib/roulette/followup';
 import { groupByTeam, TEAM_COLORS } from '@/lib/tournament/team';
 import { adminFetch, Button, Card, inputStyle, Message } from '@/app/tournament/admin/_components/admin-ui';
+import { CARD_LIST_ID } from '@/lib/cards/types';
 import PlayerIcon from '@/app/components/PlayerIcon';
 import type { PlayerIcons } from '@/app/components/PlayerIcon';
 
@@ -18,7 +19,7 @@ function formatDateTime(iso: string) {
 }
 
 /** 大会の各回に反映した結果の管理(Discord への投稿・回の変更・削除・初期化)。操作する人の画面にだけ出す */
-export default function DrawResults({ tournamentId, wheel, icons, disabled, reloadKey, ask, onChanged, onResume }: {
+export default function DrawResults({ tournamentId, wheel, icons, disabled, reloadKey, ask, onChanged, onResume, onRedo }: {
   tournamentId: string;
   wheel: PublicWheel;
   icons: PlayerIcons;
@@ -30,6 +31,8 @@ export default function DrawResults({ tournamentId, wheel, icons, disabled, relo
   onChanged: (cleared: boolean) => void;
   /** 残っている「続けて行う抽選」を回せる状態にする */
   onResume: (task: FollowUpTask) => void;
+  /** 引いたカードを引き直す(title はいまのカード名、body は回す API に渡す内容) */
+  onRedo: (title: string, body: Record<string, unknown>) => void;
 }) {
   const [draws, setDraws] = useState<Draw[] | null>(null);
   const [working, setWorking] = useState(false);
@@ -62,6 +65,15 @@ export default function DrawResults({ tournamentId, wheel, icons, disabled, relo
     }
   };
 
+  const redoButton = (name: string, body: Record<string, unknown>) => (
+    <button
+      type="button" disabled={busy} aria-label={`${name}を引き直す`} onClick={() => onRedo(name, body)}
+      style={{ marginLeft: '6px', padding: '4px 6px', border: 'none', background: 'none', color: '#2563eb', fontSize: '0.75rem', fontFamily: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}
+    >
+      🔄 引き直す
+    </button>
+  );
+
   return (
     <>
       {/* 下のほうのボタンを押したときも結果が見えるように、上に貼り付けておく */}
@@ -75,10 +87,25 @@ export default function DrawResults({ tournamentId, wheel, icons, disabled, relo
         {draws?.length === 0 && <p style={{ fontSize: '0.875rem', color: '#94a3b8' }}>まだ結果はありません。</p>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {[...(draws ?? [])].reverse().map(draw => {
-            const pending = wheel.followUps.filter(f => f.drawId === draw.id && !f.result);
+            const pending = wheel.followUps.filter(f => f.drawId === draw.id && !isTaskDone(f));
             return (
               <section key={draw.id} aria-label={draw.label} style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                 <h3 style={{ ...title, marginBottom: '8px' }}>{draw.label}</h3>
+                {draw.common?.map(c => (
+                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '8px 10px', padding: '8px 0', flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 700, color: '#15803d' }}>🌐 全員共通</span>
+                    <span style={{ flex: 1, minWidth: '160px', fontSize: '0.875rem', color: '#1e293b', overflowWrap: 'anywhere' }}>{c.rule && `${c.rule.name} → `}<b>🃏 {c.card.name}</b></span>
+                    <Button
+                      variant="ghost" disabled={busy} style={{ ...small, color: '#dc2626' }}
+                      onClick={async () => {
+                        if (!(await ask(`全員共通の縛り「${c.card.name}」を取り消しますか？\n大会ページからも消えます。`, { okLabel: '取り消す', danger: true }))) return;
+                        run(`/common?id=${encodeURIComponent(c.id)}`, { method: 'DELETE' }, '全員共通の縛りを取り消しました');
+                      }}
+                    >
+                      🗑️ 取り消す
+                    </Button>
+                  </div>
+                ))}
                 {groupByTeam(wheel, draw.assignments, a => ({ id: a.playerId, name: a.playerName })).map(group => (
                   <div key={group.label ?? 'all'}>
                     {group.label && <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: group.team ? TEAM_COLORS[group.team].solid : '#64748b' }}>{group.label}</div>}
@@ -90,9 +117,16 @@ export default function DrawResults({ tournamentId, wheel, icons, disabled, relo
                           <span style={{ fontWeight: 700, color: '#1e293b', minWidth: '80px' }}>{a.playerName}</span>
                           <span style={{ flex: 1, minWidth: '160px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                             {a.ruleIds.map(id => (
-                              <span key={id} title={draw.ruleSnapshots[id]?.description} style={{ fontSize: '0.8125rem', padding: '3px 10px', borderRadius: '999px', background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
+                              <span key={id} title={draw.ruleSnapshots[id]?.description} style={{ fontSize: '0.8125rem', padding: '3px 10px', borderRadius: '14px', background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' }}>
                                 {draw.ruleSnapshots[id]?.name ?? '(不明なルール)'}
-                                {a.followUps?.[id] ? <b> → 🎯 {a.followUps[id].title}</b> : isFollowUpPending(draw.ruleSnapshots[id], a, id) && ' 🎯'}
+                                {draw.ruleSnapshots[id]?.card && redoButton(draw.ruleSnapshots[id].name, { redoCard: { playerId: a.playerId, sessionId: draw.sessionId, ruleId: id } })}
+                                {a.followUps?.[id]?.map(r => (
+                                  <span key={r.spinId} style={{ display: 'block' }}>
+                                    <b>→ 🎯 {r.title}</b>
+                                    {r.card && redoButton(r.title, { listId: CARD_LIST_ID, followUp: { drawId: draw.id, playerId: a.playerId, ruleId: id }, redoSpinId: r.spinId })}
+                                  </span>
+                                ))}
+                                {isFollowUpPending(draw.ruleSnapshots[id], a, id) && ' 🎯'}
                               </span>
                             ))}
                           </span>
