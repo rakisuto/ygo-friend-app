@@ -1,4 +1,5 @@
 // ルーレットで回す順番と、次の人への自動の切り替え(サーバー・画面の両方で使う)
+import { spunCount } from '@/lib/roulette/draws';
 import { isFollowUpPending } from '@/lib/roulette/followup';
 import type { Draw } from '@/lib/roulette/types';
 
@@ -9,7 +10,7 @@ export const MAX_SPINS_PER_PLAYER = 10;
 type Player = { id: string; name: string };
 
 export interface TurnProgress {
-  /** この回に付いた縛りの数 */
+  /** この回にルーレットで付いた縛りの数 */
   count: number;
   /** 決めた回数を回し、続けて行う抽選も終わったか */
   done: boolean;
@@ -26,7 +27,7 @@ export function turnProgress(draws: Draw[], sessionId: string | undefined, playe
   const draw = sessionId ? draws.find(d => d.sessionId === sessionId) : undefined;
   return Object.fromEntries(players.map(p => {
     const a = draw?.assignments.find(x => x.playerId === p.id) ?? draw?.assignments.find(x => x.playerName === p.name);
-    const count = a?.ruleIds.length ?? 0;
+    const count = spunCount(a);
     const pending = Boolean(a?.ruleIds.some(id => isFollowUpPending(draw!.ruleSnapshots[id], a, id)));
     return [p.id, { count, done: spinsPerPlayer > 0 && count >= spinsPerPlayer && !pending }];
   }));

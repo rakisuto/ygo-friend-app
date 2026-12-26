@@ -6,7 +6,7 @@ import { notifyAfterSpin } from '@/lib/roulette/notify';
 import { ruleOfItem, followUpTasks, isTaskDone, sameTask } from '@/lib/roulette/followup';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import { getWheel, getWheelLists, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
-import { applySpin, spinFinished, toPublicWheel } from '@/lib/wheel/server';
+import { applySpin, blockedItems, spinFinished, toPublicWheel } from '@/lib/wheel/server';
 import { autoColors, boardItems, CARD_WHEEL_SIZE, excludedFor, WHEEL_MIN_ITEMS, WHEEL_SPIN_MS } from '@/lib/wheel/logic';
 import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
 import { drawCards, withText } from '@/lib/cards/source';
@@ -95,7 +95,10 @@ export async function POST(req: NextRequest, { params }: Params) {
         }
       }
 
-      const excluded = excludedFor(list.id, items, state.picks, player.id, state.avoidCrossDuplicate);
+      // カードは、選ぶときに重ならないようにしてある
+      const excluded = cards || task
+        ? excludedFor(list.id, items, state.picks, player.id, state.avoidCrossDuplicate)
+        : blockedItems(state, (await getRoulette(t.id)).draws, list.id, items, player.id, session.id);
       const candidates = items.filter(i => !excluded.includes(i.id));
       if (candidates.length === 0) {
         throw new RouletteError(

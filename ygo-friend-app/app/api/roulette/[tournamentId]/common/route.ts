@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { findCard, withText } from '@/lib/cards/source';
 import { getRoulette, getRules, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
-import { newSessionDraw } from '@/lib/roulette/draws';
+import { newSessionDraw, withoutEmptyDraws } from '@/lib/roulette/draws';
 import { resolveTournament, revalidateTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
 import type { CommonRestriction } from '@/lib/roulette/types';
 
@@ -49,12 +49,10 @@ export async function DELETE(req: NextRequest, { params }: Params) {
       if (!roulette.draws.some(d => d.common?.some(c => c.id === id))) throw new RouletteError('全員共通の縛りが見つかりません', 404);
       return saveRoulette({
         ...roulette,
-        draws: roulette.draws
-          .map(d => (d.common?.some(c => c.id === id)
+        // 何も残らない回は、結果ごと消す
+        draws: withoutEmptyDraws(roulette.draws.map(d => (d.common?.some(c => c.id === id)
             ? { ...d, common: d.common.filter(c => c.id !== id), announcedAt: undefined, updatedAt: new Date().toISOString() }
-            : d))
-          // 何も残らない回は、結果ごと消す
-          .filter(d => d.assignments.length > 0 || (d.common?.length ?? 0) > 0),
+            : d))),
       });
     });
     revalidateTournament(t);

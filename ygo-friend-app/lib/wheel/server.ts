@@ -3,14 +3,14 @@ import { getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@
 import { revalidateTournament } from '@/lib/roulette/api';
 import type { RouletteTournament } from '@/lib/tournament/registry';
 import type { Draw, FollowUpResult } from '@/lib/roulette/types';
-import { getWheelLists } from './store';
+import { getWheel, getWheelLists, saveWheel, WHEEL_LOCK } from './store';
 import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
 import { cardCount } from '@/lib/cards/source';
-import { newSessionDraw } from '@/lib/roulette/draws';
+import { heldRules, newSessionDraw } from '@/lib/roulette/draws';
 import { followUpTasks, isTaskDone } from '@/lib/roulette/followup';
 import { DEFAULT_SPINS_PER_PLAYER, nextTurn, orderPlayers, startTurn, turnProgress } from './turns';
 import { boardItems, CARD_WHEEL_SIZE, excludedFor, wheelRuleKey } from './logic';
-import type { PublicWheel, WheelSpin, WheelState } from './types';
+import type { PublicWheel, WheelItem, WheelSpin, WheelState } from './types';
 
 /** 止まり終わったか(画面の演出が終わる少し前から確定扱いにする) */
 export function spinFinished(spin: WheelSpin, now = Date.now()): boolean {
@@ -111,6 +111,32 @@ export async function restartTurn(t: RouletteTournament, state: WheelState): Pro
   return { ...state, selection: { ...state.selection, playerId: startTurn(players, progress, state.selection.playerId) } };
 }
 
+/**
+ * 手動で「続けて抽選」の縛りを追加したあとに、順番の最初の人から引けるようにする。
+ * まだ回している途中(全員が終わっていない)なら、いまの順番のまま進める。before は追加する前の結果
+ */
+export async function startPendingTurn(t: RouletteTournament, sessionId: string, before: Draw[]): Promise<void> {
+  await withLock(WHEEL_LOCK(t.id), async () => {
+    const state = await getWheel(t.id);
+    const spins = state.spinsPerPlayer ?? DEFAULT_SPINS_PER_PLAYER;
+    if (spins === 0 || state.selection.sessionId !== sessionId || (state.current && !state.current.applied)) return;
+    const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
+    const players = orderPlayers(season?.players ?? [], state.order);
+    if (nextTurn(players, turnProgress(before, sessionId, players, spins))) return;
+    const playerId = nextTurn(players, turnProgress(roulette.draws, sessionId, players, spins));
+    if (playerId) await saveWheel({ ...state, selection: { ...state.selection, playerId, followUpListId: undefined, updatedAt: Date.now() } });
+  });
+}
+
+/** 止まらないようにする項目。ルーレットの記録に加えて、手動で追加した縛りに当たる項目も除く */
+export function blockedItems(
+  state: WheelState, draws: Draw[], listId: string, items: WheelItem[], playerId: string | undefined, sessionId: string | undefined
+): string[] {
+  const held = heldRules(draws.find(d => d.sessionId === sessionId), playerId, state.avoidCrossDuplicate);
+  const picked = excludedFor(listId, items, state.picks, playerId, state.avoidCrossDuplicate);
+  return items.filter(i => picked.includes(i.id) || held.has(i.title.trim()) || (i.ruleId && held.has(`rule:${i.ruleId}`))).map(i => i.id);
+}
+
 /** 全カードのルーレットの、回す前の盤面(どのカードが並ぶかは、回すときに決まる) */
 const CARD_PLACEHOLDERS = Array.from({ length: CARD_WHEEL_SIZE }, (_, i) => ({ id: `card-placeholder-${i}`, title: '？', description: '' }));
 
@@ -147,7 +173,9 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
       items: spin.items,
       excludedItemIds: spinningNow
         ? spin.excludedItemIds
-        : excludedFor(spin.listId, spin.items, state.picks, spin.playerId, state.avoidCrossDuplicate),
+        : spin.followUpFor
+          ? excludedFor(spin.listId, spin.items, state.picks, spin.playerId, state.avoidCrossDuplicate)
+          : blockedItems(state, roulette.draws, spin.listId, spin.items, spin.playerId, spin.sessionId),
     };
   } else if (sel.listId) {
     const list = lists.find(l => l.id === sel.listId);
@@ -157,7 +185,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
         listId: list.id,
         listName: list.name,
         items,
-        excludedItemIds: excludedFor(list.id, items, state.picks, sel.playerId, state.avoidCrossDuplicate),
+        excludedItemIds: blockedItems(state, roulette.draws, list.id, items, sel.playerId, sel.sessionId),
       };
     }
   }

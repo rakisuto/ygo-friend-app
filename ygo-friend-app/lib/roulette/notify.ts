@@ -6,11 +6,9 @@ import { DEFAULT_SPINS_PER_PLAYER } from '@/lib/wheel/turns';
 import type { WheelSpin } from '@/lib/wheel/types';
 import { buildPlayerNotice } from './announce';
 import { isFollowUpPending } from './followup';
+import { noticeSignature as signature, spunCount } from './draws';
 import { getMembers, getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from './store';
-import type { Assignment, TournamentRoulette } from './types';
-
-/** 通知した内容の控え。結果が変わったら、もう一度通知するために使う */
-const signature = (a: Assignment) => a.ruleIds.map(id => `${id}=${(a.followUps?.[id] ?? []).map(r => r.spinId).join('+')}`).join(',');
+import type { TournamentRoulette } from './types';
 
 export type NotifyResult = { sent: number; error?: string };
 
@@ -38,7 +36,7 @@ export async function notifyFinished(
       if (a.ruleIds.length === 0) return false;
       if (force) return true;
       if (a.ruleIds.some(id => isFollowUpPending(draw.ruleSnapshots[id], a, id))) return false;
-      if (minCount === 0 || a.ruleIds.length < minCount) return false;
+      if (minCount === 0 || spunCount(a) < minCount) return false;
       return notified[a.playerId] !== signature(a);
     });
     if (list.length === 0) return null;
