@@ -3,7 +3,7 @@ import { getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@
 import { revalidateTournament } from '@/lib/roulette/api';
 import type { RouletteTournament } from '@/lib/tournament/registry';
 import type { Draw, FollowUpResult } from '@/lib/roulette/types';
-import { getWheel, getWheelLists, saveWheel, WHEEL_LOCK } from './store';
+import { getCurrentLists, getWheel, saveWheel, WHEEL_LOCK } from './store';
 import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
 import { cardCount } from '@/lib/cards/source';
 import { heldRules, newSessionDraw } from '@/lib/roulette/draws';
@@ -140,9 +140,12 @@ export function blockedItems(
 /** 全カードのルーレットの、回す前の盤面(どのカードが並ぶかは、回すときに決まる) */
 const CARD_PLACEHOLDERS = Array.from({ length: CARD_WHEEL_SIZE }, (_, i) => ({ id: `card-placeholder-${i}`, title: '？', description: '' }));
 
+const sameItems = (a: WheelItem[], b: WheelItem[]) =>
+  a.length === b.length && a.every((x, i) => x.id === b[i].id && x.title === b[i].title && x.description === b[i].description && x.textColor === b[i].textColor && x.bgColor === b[i].bgColor);
+
 /** 公開用の状態を作る */
 export async function toPublicWheel(t: RouletteTournament, state: WheelState): Promise<PublicWheel> {
-  const [ownLists, season, roulette] = await Promise.all([getWheelLists(), getSeason(t), getRoulette(t.id)]);
+  const [ownLists, season, roulette] = await Promise.all([getCurrentLists(), getSeason(t), getRoulette(t.id)]);
   const lists = [...ownLists, { id: CARD_LIST_ID, name: CARD_LIST_NAME, items: CARD_PLACEHOLDERS }];
   const now = Date.now();
   const spin = state.current;
@@ -156,6 +159,10 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
   const nextFollowUp = spinningNow ? undefined : followUps.find(f => !isTaskDone(f) && f.playerId === sel.playerId && f.sessionId === sel.sessionId);
   const followUpList = nextFollowUp && lists.find(l => l.id === (sel.followUpListId ?? nextFollowUp.listId));
 
+  // 回し終わったあとにリストが変わっていたら、回したときの盤面ではなく今の内容を出す
+  const spunList = spin && !spinningNow && spin.listId !== CARD_LIST_ID ? lists.find(l => l.id === spin.listId) : undefined;
+  const listChanged = Boolean(spin && spunList && !spin.followUpFor && !sameItems(boardItems(spunList.items), spin.items));
+
   let board: PublicWheel['board'];
   if (followUpList) {
     const items = boardItems(followUpList.items);
@@ -166,7 +173,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
       excludedItemIds: excludedFor(followUpList.id, items, state.picks, sel.playerId, state.avoidCrossDuplicate),
     };
   // 回転中、または回したあと選び直していない間は、回したときの盤面を出す(続けて行う抽選では、選んでいるリストは変わらない)
-  } else if (spin && (spinningNow || ((spin.followUpFor || sel.listId === spin.listId) && sel.updatedAt <= spin.startedAt))) {
+  } else if (spin && (spinningNow || (!listChanged && (spin.followUpFor || sel.listId === spin.listId) && sel.updatedAt <= spin.startedAt))) {
     board = {
       listId: spin.listId,
       listName: spin.listName,

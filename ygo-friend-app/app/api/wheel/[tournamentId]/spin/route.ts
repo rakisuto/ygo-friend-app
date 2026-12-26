@@ -5,7 +5,7 @@ import { getRoulette, getRules, getSeason, withLock } from '@/lib/roulette/store
 import { notifyAfterSpin } from '@/lib/roulette/notify';
 import { ruleOfItem, followUpTasks, isTaskDone, sameTask } from '@/lib/roulette/followup';
 import { resolveTournament, rouletteErrorResponse, RouletteError } from '@/lib/roulette/api';
-import { getWheel, getWheelLists, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
+import { getCurrentLists, getWheel, saveWheel, WHEEL_LOCK } from '@/lib/wheel/store';
 import { applySpin, blockedItems, spinFinished, toPublicWheel } from '@/lib/wheel/server';
 import { autoColors, boardItems, CARD_WHEEL_SIZE, excludedFor, WHEEL_MIN_ITEMS, WHEEL_SPIN_MS } from '@/lib/wheel/logic';
 import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!followUp && !playerId) throw new RouletteError('メンバーを選んでください');
     if (!followUp && !sessionId) throw new RouletteError('反映する回を選んでください');
 
-    const [lists, season, rules] = await Promise.all([getWheelLists(), getSeason(t), getRules()]);
+    const [lists, season, rules] = await Promise.all([getCurrentLists(), getSeason(t), getRules()]);
     const isCards = listId === CARD_LIST_ID;
     const list = isCards ? { id: CARD_LIST_ID, name: CARD_LIST_NAME, items: [] } : lists.find(l => l.id === listId);
     if (!list) throw new RouletteError('リストを選んでください');
