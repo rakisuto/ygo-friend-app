@@ -14,9 +14,12 @@ import PlayerOrder from '@/app/components/PlayerOrder';
 import { MAX_SPINS_PER_PLAYER } from '@/lib/wheel/turns';
 import LinkText from '@/app/components/LinkText';
 import { useConfirm } from '@/app/tournament/admin/_components/useConfirm';
+import { CARD_LIST_ID } from '@/lib/cards/types';
+import CardStage from '@/app/components/CardStage';
 import CardDetail from '@/app/components/CardDetail';
 import DrawResults from '../_components/DrawResults';
 import WheelSvg from '../_components/WheelSvg';
+import { playTick } from '../_components/sound';
 import { SoundToggle, useWheel } from '../_components/useWheel';
 
 /** 止まってからこの時間がたっても反映されていなければ、手で反映できるようにする */
@@ -73,6 +76,10 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
   const listCount = data?.lists.find(l => l.id === sel?.listId)?.count;
   const shownItem = shownSpin?.items.find(i => i.id === shownSpin.resultItemId);
   const shownIndex = shownSpin ? shownSpin.items.findIndex(i => i.id === shownSpin.resultItemId) : -1;
+
+  // 全カードの演出に出す当たり(抽選中は、最後に光を止める場所として使う)
+  const stageSpin = spinning ? data?.current : shownSpin;
+  const stageItem = stageSpin?.listId === CARD_LIST_ID ? stageSpin.items.find(i => i.id === stageSpin.resultItemId) : undefined;
 
   // いま選んでいる人に続けて行う抽選が残っていれば、次に回すのはそれ
   const task = spinning ? undefined : data?.nextFollowUp;
@@ -189,14 +196,22 @@ export default function WheelPage({ params }: { params: { tournamentId: string }
         ) : <span style={{ color: '#94a3b8', fontSize: '0.9375rem' }}>👤 メンバー未選択</span>}
       </div>
 
-      <WheelSvg
+      {board?.listId === CARD_LIST_ID ? (
+        <CardStage
+          cids={(!spinning && shownSpin?.listId === CARD_LIST_ID ? shownSpin.items : board.items).flatMap(i => i.card?.cid ?? [])}
+          drawing={spinning}
+          remainingMs={spinning ? transitionMs : undefined}
+          winner={stageItem?.card && { cid: stageItem.card.cid, name: stageItem.title }}
+          onStep={wheel.soundOn ? playTick : undefined}
+        />
+      ) : <WheelSvg
         items={board?.items ?? []}
         excludedIds={board?.excludedItemIds ?? []}
         rotation={rotation}
         transitionMs={transitionMs}
         rotorRef={rotorRef}
         highlightId={!spinning && shownSpin && board?.listId === shownSpin.listId ? shownSpin.resultItemId : undefined}
-      />
+      />}
       {board && board.items.length === 0 && (
         <p style={{ textAlign: 'center', color: '#94a3b8', fontSize: '0.875rem', marginTop: '8px' }}>このリストには項目がありません</p>
       )}

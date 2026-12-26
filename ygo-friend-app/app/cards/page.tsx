@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import CardDetail from '@/app/components/CardDetail';
+import CardStage from '@/app/components/CardStage';
 import { adminFetch, Button, Card, inputStyle, Message, OperatorPanelButton, useOperatorPanel } from '@/app/tournament/admin/_components/admin-ui';
 import { ROULETTE_TOURNAMENTS } from '@/lib/tournament/registry';
 import type { YgoCardInfo } from '@/lib/cards/types';
@@ -10,6 +11,21 @@ import type { RestrictionRule } from '@/lib/roulette/types';
 import type { PublicWheel } from '@/lib/wheel/types';
 
 const tournament = ROULETTE_TOURNAMENTS[ROULETTE_TOURNAMENTS.length - 1];
+/** 画像がそろってから、当たりのカードを出すまでの時間 */
+const DRAW_MS = 5000;
+/** 画像がそろうのを待つ時間の上限 */
+const LOAD_MAX_MS = 3000;
+
+/** 流すカードの画像を読み込む。裏向きのまま終わらないように、そろうまで少し待つ */
+function preload(cids: number[]): Promise<unknown> {
+  const load = (cid: number) => new Promise<void>(done => {
+    const img = new Image();
+    img.onload = img.onerror = () => done();
+    img.src = `/api/cards/${cid}/image`;
+  });
+  return Promise.race([Promise.all(cids.map(load)), new Promise(done => setTimeout(done, LOAD_MAX_MS))]);
+}
+
 const label: React.CSSProperties = { display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#374151', marginBottom: '4px' };
 
 /** 引いたカードを、大会の全員共通の縛りにする */
@@ -82,18 +98,32 @@ function CommonRuleForm({ card }: { card: YgoCardInfo }) {
 
 export default function RandomCardPage() {
   const [card, setCard] = useState<YgoCardInfo | null>(null);
+  const [cids, setCids] = useState<number[]>([]);
+  /** 当たりのカード。結果(card)として出すのは、演出が終わってから */
+  const [winner, setWinner] = useState<YgoCardInfo>();
+  const [remainingMs, setRemainingMs] = useState<number>();
   const [busy, setBusy] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const [error, setError] = useState('');
   const [panelOpen, setPanelOpen] = useOperatorPanel();
 
   const draw = async () => {
     setBusy(true);
     setError('');
+    setRemainingMs(undefined);
     try {
-      setCard(await adminFetch<YgoCardInfo>('/api/cards/random'));
+      const next = await adminFetch<{ card: YgoCardInfo; cids: number[] }>('/api/cards/random');
+      setCids(next.cids);
+      setWinner(next.card);
+      await preload(next.cids);
+      setRemainingMs(DRAW_MS);
+      timer.current = setTimeout(() => {
+        setCard(next.card);
+        setBusy(false);
+      }, DRAW_MS);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
       setBusy(false);
     }
   };
@@ -106,11 +136,12 @@ export default function RandomCardPage() {
         {busy ? '引いています...' : card ? '🃏 もう1枚引く' : '🃏 全カードから1枚引く'}
       </Button>
       <Message text={error} kind="error" />
+      <CardStage cids={cids} drawing={busy} remainingMs={remainingMs} winner={winner} />
       <div aria-live="polite">
-        {card && <Card><CardDetail card={card} name={card.name} text={card.text} imageWidth={220} /></Card>}
+        {card && !busy && <Card><CardDetail card={card} name={card.name} text={card.text} imageWidth={0} /></Card>}
       </div>
-      {card && <OperatorPanelButton open={panelOpen} onChange={setPanelOpen} />}
-      {card && panelOpen && <CommonRuleForm card={card} />}
+      {card && !busy && <OperatorPanelButton open={panelOpen} onChange={setPanelOpen} />}
+      {card && !busy && panelOpen && <CommonRuleForm card={card} />}
     </main>
   );
 }
