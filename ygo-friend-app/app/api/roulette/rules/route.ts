@@ -3,7 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { ensureSeeded } from '@/lib/roulette/seed';
 import { getRules, saveRules, withLock, LockError, RULES_LOCK } from '@/lib/roulette/store';
 import { MAX_RULES, validateRuleText as validateText } from '@/lib/roulette/draw';
-import type { RestrictionRule } from '@/lib/roulette/types';
+import { CARD_LIST_ID, MAX_CARDS_PER_RULE } from '@/lib/cards/types';
+import type { FollowUpSetting, RestrictionRule } from '@/lib/roulette/types';
 
 function errorResponse(e: unknown) {
   if (e instanceof LockError) return NextResponse.json({ error: e.message }, { status: 409 });
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, name, description, archived, followUp } = body as Partial<Omit<RestrictionRule, 'followUp'>> & { followUp?: { listId?: unknown } | null };
+    const { id, name, description, archived, followUp } = body as Partial<Omit<RestrictionRule, 'followUp'>> & { followUp?: { listId?: unknown; count?: unknown } | null };
     if (typeof id !== 'string') return NextResponse.json({ error: 'id がありません' }, { status: 400 });
     if (name !== undefined || description !== undefined) {
       const invalid = validateText(name, description ?? '');
@@ -72,7 +73,12 @@ export async function PUT(req: NextRequest) {
       };
       // 続けて抽選するかの設定(null なら外す)
       if (followUp === null) delete next.followUp;
-      else if (followUp) next.followUp = typeof followUp.listId === 'string' && followUp.listId ? { listId: followUp.listId } : {};
+      else if (followUp) {
+        const setting: FollowUpSetting = typeof followUp.listId === 'string' && followUp.listId ? { listId: followUp.listId } : {};
+        const count = Number(followUp.count);
+        if (setting.listId === CARD_LIST_ID && Number.isInteger(count) && count > 1) setting.count = Math.min(count, MAX_CARDS_PER_RULE);
+        next.followUp = setting;
+      }
       await saveRules(rules.map(r => (r.id === id ? next : r)));
       return next;
     });

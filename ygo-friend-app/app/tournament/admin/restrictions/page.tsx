@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { FollowUpSetting, Member, RestrictionRule } from '@/lib/roulette/types';
-import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
+import { CARD_LIST_ID, CARD_LIST_NAME, MAX_CARDS_PER_RULE } from '@/lib/cards/types';
 import type { WheelList } from '@/lib/wheel/types';
 import { MAX_RULES, RULE_DESCRIPTION_MAX as DESCRIPTION_MAX, RULE_NAME_MAX as NAME_MAX } from '@/lib/roulette/draw';
 import { Button, Card, inputStyle, Message, adminFetch } from '../_components/admin-ui';
@@ -93,6 +93,16 @@ function FollowUpField({ rule, lists, onChange }: { rule: RestrictionRule; lists
           {options.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       )}
+      {on && isCards && (
+        <select
+          aria-label="1人が引く枚数"
+          value={rule.followUp?.count ?? 1}
+          onChange={e => onChange({ listId, count: Number(e.target.value) }, `1人が引く枚数を${e.target.value}枚にしました`)}
+          style={{ minHeight: '32px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8125rem', background: '#fff', color: '#1e293b' }}
+        >
+          {Array.from({ length: MAX_CARDS_PER_RULE }, (_, i) => i + 1).map(n => <option key={n} value={n}>1人{n}枚</option>)}
+        </select>
+      )}
       {on && listId && !missing && !isCards && (
         <Link href={`/tournament/admin/wheel-lists?list=${encodeURIComponent(listId)}`} style={{ color: '#2563eb' }}>リストを編集 ▶</Link>
       )}
@@ -156,7 +166,7 @@ export default function RestrictionRulesPage() {
         <p style={{ fontSize: '0.8125rem', color: '#64748b', marginTop: '4px', lineHeight: 1.7 }}>
           ここで登録したルールは全大会共通で使えます。抽選で出したいルールは、<Link href="/tournament/admin/wheel-lists" style={{ color: '#2563eb' }}>「ルーレットのリスト」</Link>に入れてください。
           <br />
-          「選ばれた種族の…」のように別の抽選で中身が決まる縛りは、「続けて抽選する」にチェックを入れてください。続けて回すルーレットも「ルーレットのリスト」で作れます。「🃏 全カード」を選ぶと、遊戯王の全カードから1枚を引きます。
+          「選ばれた種族の…」のように別の抽選で中身が決まる縛りは、「続けて抽選する」にチェックを入れてください。続けて回すルーレットも「ルーレットのリスト」で作れます。「🃏 全カード」を選ぶと、遊戯王の全カードから、決めた枚数を1枚ずつ引きます。
         </p>
       </div>
 

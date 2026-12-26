@@ -15,5 +15,8 @@ export interface YgoCardInfo extends CardRef {
 export const CARD_LIST_ID = 'cards:all';
 export const CARD_LIST_NAME = '🃏 全カード';
 
+/** 1つの縛りで、1人が続けて引ける枚数の上限 */
+export const MAX_CARDS_PER_RULE = 5;
+
 export const cardPageUrl = (cid: number) =>
   `https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=2&cid=${cid}&request_locale=ja`;

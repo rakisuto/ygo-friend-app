@@ -54,6 +54,8 @@ export interface WheelSpin {
   resultFollowUp?: FollowUpSetting;
   /** 続けて行う抽選として回したとき、どの縛りの分か */
   followUpFor?: Pick<FollowUpTask, 'drawId' | 'playerId' | 'ruleId' | 'ruleName'>;
+  /** 引き直しのとき、置き換える前の結果。spinId は続けて行う抽選の結果、なければ縛りそのものを置き換える */
+  replaces?: { ruleId: string; spinId?: string };
   /** 大会の縛りルール(第N回)に反映したか */
   applied: boolean;
 }

@@ -2,7 +2,7 @@
 import { kv } from '@/lib/kv';
 import type { Season } from '@/app/tournament/types';
 import type { RouletteTournament } from '@/lib/tournament/registry';
-import type { LegacyRuleProposal, Member, PublicDraw, PublicRoulette, RestrictionRule, TournamentRoulette } from './types';
+import type { Assignment, FollowUpResult, LegacyRuleProposal, Member, PublicDraw, PublicRoulette, RestrictionRule, TournamentRoulette } from './types';
 
 export const RULES_KEY = 'restriction:rules';
 const MEMBERS_KEY = 'restriction:members';
@@ -67,7 +67,17 @@ export async function getRoulette(tournamentId: string): Promise<TournamentRoule
   const stored = await kv.get<TournamentRoulette>(rouletteKey(tournamentId));
   if (!stored) return emptyRoulette(tournamentId);
   // 以前の一括抽選の結果は使わない(次に保存したときにデータからも消える)
-  return { ...stored, draws: stored.draws.filter(d => d.source === 'wheel') };
+  return {
+    ...stored,
+    draws: stored.draws.filter(d => d.source === 'wheel').map(d => ({ ...d, assignments: d.assignments.map(withResultLists) })),
+  };
+}
+
+/** 続けて行った抽選の結果は、以前は縛り1つにつき1件だけだったので、配列にそろえる */
+function withResultLists(a: Assignment): Assignment {
+  if (!a.followUps) return a;
+  const entries = Object.entries(a.followUps as Record<string, FollowUpResult | FollowUpResult[]>);
+  return { ...a, followUps: Object.fromEntries(entries.map(([id, r]) => [id, Array.isArray(r) ? r : [r]])) };
 }
 
 /** version を1つ進めて保存する(ロックの中で呼ぶこと) */

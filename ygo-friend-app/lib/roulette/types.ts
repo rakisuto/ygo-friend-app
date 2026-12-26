@@ -21,6 +21,8 @@ export interface RestrictionRule {
 export interface FollowUpSetting {
   /** 続けて回すルーレットのリスト(CARD_LIST_ID なら全カード)。未指定なら回すときに選ぶ */
   listId?: string;
+  /** 続けて引く枚数(全カードのとき)。なければ1 */
+  count?: number;
 }
 
 /** 続けて回したルーレットの結果(例: 「全種族」のリストで出た「ドラゴン族」) */
@@ -44,7 +46,9 @@ export interface FollowUpTask {
   ruleName: string;
   ruleDescription: string;
   listId?: string;
-  result?: FollowUpResult;
+  /** 続けて回す回数 */
+  count: number;
+  results: FollowUpResult[];
 }
 
 /** メンバー(全大会共通。管理画面で登録する)。大会の参加者とは名前で結び付ける */
@@ -95,7 +99,7 @@ export interface Assignment {
   playerName: string;
   ruleIds: string[];
   /** 続けて行った抽選の結果(ルールの ID ごと) */
-  followUps?: Record<string, FollowUpResult>;
+  followUps?: Record<string, FollowUpResult[]>;
 }
 
 /** 1つの回の縛りの結果。ルーレットが止まるたびに、その人の縛りを足していく */

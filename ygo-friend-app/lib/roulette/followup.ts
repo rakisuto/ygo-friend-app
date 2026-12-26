@@ -8,9 +8,11 @@ export function ruleOfItem(rules: RestrictionRule[], item: { title: string; rule
 
 /** 続けて行う抽選がまだ終わっていない縛りか */
 export const isFollowUpPending = (rule: RuleSnapshot | undefined, a: Assignment, ruleId: string) =>
-  Boolean(rule?.followUp && !a.followUps?.[ruleId]);
+  Boolean(rule?.followUp && (a.followUps?.[ruleId]?.length ?? 0) < (rule.followUp.count ?? 1));
 
-/** 続けて行う抽選の一覧(終わったものは result が入る)。新しい抽選が先 */
+export const isTaskDone = (task: FollowUpTask) => task.results.length >= task.count;
+
+/** 続けて行う抽選の一覧(出た結果は results に入る)。新しい抽選が先 */
 export function followUpTasks(draws: Draw[], sessions: { id: string; label: string }[]): FollowUpTask[] {
   return [...draws].reverse().flatMap(draw =>
     draw.assignments.flatMap(a =>
@@ -27,7 +29,8 @@ export function followUpTasks(draws: Draw[], sessions: { id: string; label: stri
           ruleName: rule.name,
           ruleDescription: rule.description,
           listId: rule.followUp.listId,
-          result: a.followUps?.[ruleId],
+          count: rule.followUp.count ?? 1,
+          results: a.followUps?.[ruleId] ?? [],
         }];
       })
     )

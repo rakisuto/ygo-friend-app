@@ -55,7 +55,7 @@ export default function DrawCard({
                 {a.playerName}{mine && <span style={{ fontSize: '0.7rem', marginLeft: '6px', color: '#93c5fd' }}>(あなた)</span>}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {a.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} result={a.followUps?.[id]} />)}
+                {a.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} results={a.followUps?.[id]} />)}
               </div>
             </div>
           );

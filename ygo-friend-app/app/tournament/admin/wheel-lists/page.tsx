@@ -58,7 +58,7 @@ function ItemRuleField({ item, rules, lists, onChange }: { item: WheelItem; rule
         </select>
       </label>
       {rule?.followUp && (
-        <p style={{ fontWeight: 700, color: '#b45309', marginTop: '4px' }}>🎯 止まったら続けて抽選します({listName ? `「${listName}」のリスト` : 'リストは回すときに選ぶ'})</p>
+        <p style={{ fontWeight: 700, color: '#b45309', marginTop: '4px' }}>🎯 止まったら続けて抽選します({listName ? `「${listName}」${listId === CARD_LIST_ID ? `から${rule.followUp.count ?? 1}枚` : 'のリスト'}` : 'リストは回すときに選ぶ'})</p>
       )}
     </div>
   );

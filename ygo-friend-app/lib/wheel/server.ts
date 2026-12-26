@@ -2,12 +2,12 @@
 import { getRoulette, getSeason, saveRoulette, withLock, ROULETTE_LOCK } from '@/lib/roulette/store';
 import { revalidateTournament } from '@/lib/roulette/api';
 import type { RouletteTournament } from '@/lib/tournament/registry';
-import type { Draw } from '@/lib/roulette/types';
+import type { Draw, FollowUpResult } from '@/lib/roulette/types';
 import { getWheelLists } from './store';
 import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
 import { cardCount } from '@/lib/cards/source';
 import { newSessionDraw } from '@/lib/roulette/draws';
-import { followUpTasks } from '@/lib/roulette/followup';
+import { followUpTasks, isTaskDone } from '@/lib/roulette/followup';
 import { DEFAULT_SPINS_PER_PLAYER, nextTurn, orderPlayers, startTurn, turnProgress } from './turns';
 import { boardItems, CARD_WHEEL_SIZE, excludedFor, wheelRuleKey } from './logic';
 import type { PublicWheel, WheelSpin, WheelState } from './types';
@@ -41,7 +41,7 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
         draws: roulette.draws.map(d => (d.id !== target.drawId ? d : {
           ...d,
           assignments: d.assignments.map(a => (a.playerId === target.playerId && a.ruleIds.includes(target.ruleId)
-            ? { ...a, followUps: { ...a.followUps, [target.ruleId]: result } }
+            ? { ...a, followUps: { ...a.followUps, [target.ruleId]: addResult(a.followUps?.[target.ruleId] ?? [], result, spin.replaces?.spinId) } }
             : a)),
           announcedAt: undefined,
           updatedAt: now,
@@ -56,7 +56,12 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
     const assignments = [...draw.assignments];
     const idx = assignments.findIndex(a => a.playerId === spin.playerId || a.playerName === spin.playerName);
     if (idx < 0) assignments.push({ playerId: spin.playerId, playerName: spin.playerName, ruleIds: [key] });
-    else if (!assignments[idx].ruleIds.includes(key)) assignments[idx] = { ...assignments[idx], ruleIds: [...assignments[idx].ruleIds, key] };
+    else if (spin.replaces) {
+      // 引き直しは、前の結果と入れ替える
+      const { ruleId } = spin.replaces;
+      const { ruleIds } = assignments[idx];
+      assignments[idx] = { ...assignments[idx], ruleIds: ruleIds.includes(ruleId) ? ruleIds.map(id => (id === ruleId ? key : id)) : [...ruleIds, key] };
+    } else if (!assignments[idx].ruleIds.includes(key)) assignments[idx] = { ...assignments[idx], ruleIds: [...assignments[idx].ruleIds, key] };
     const next: Draw = {
       ...draw,
       assignments,
@@ -71,6 +76,11 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
   });
   revalidateTournament(t);
   return { ...state, current: { ...spin, applied: true } };
+}
+
+/** 結果を足す。引き直しなら、前の結果と入れ替える */
+function addResult(results: FollowUpResult[], result: FollowUpResult, replaceSpinId?: string): FollowUpResult[] {
+  return results.some(r => r.spinId === replaceSpinId) ? results.map(r => (r.spinId === replaceSpinId ? result : r)) : [...results, result];
 }
 
 /**
@@ -117,7 +127,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
   const followUps = followUpTasks(roulette.draws, season?.sessions ?? []);
   const spinningNow = Boolean(spin && !spinFinished(spin, now));
   // 選んでいる人に続けて行う抽選が残っていれば、次に回すのはそれ
-  const nextFollowUp = spinningNow ? undefined : followUps.find(f => !f.result && f.playerId === sel.playerId && f.sessionId === sel.sessionId);
+  const nextFollowUp = spinningNow ? undefined : followUps.find(f => !isTaskDone(f) && f.playerId === sel.playerId && f.sessionId === sel.sessionId);
   const followUpList = nextFollowUp && lists.find(l => l.id === (sel.followUpListId ?? nextFollowUp.listId));
 
   let board: PublicWheel['board'];

@@ -43,7 +43,7 @@ export default function SessionRestrictionCard({ draw, season, myName, onOpenTab
                   <PlayerName name={a.playerName} size={24} />{mine && '(あなた)'}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                  {a.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} result={a.followUps?.[id]} compact />)}
+                  {a.ruleIds.map((id, i) => <RuleChip key={`${id}-${i}`} rule={draw.ruleSnapshots[id]} results={a.followUps?.[id]} compact />)}
                 </div>
               </div>
             );

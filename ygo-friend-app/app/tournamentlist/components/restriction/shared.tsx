@@ -44,14 +44,17 @@ export function useMyPlayerName(): [string, (name: string) => void] {
 }
 
 /** ルール名のチップ。続けて行った抽選の結果があれば一緒に出す。タップで説明を開閉する */
-export function RuleChip({ rule, result, compact = false }: { rule: RuleSnapshot | undefined; result?: FollowUpResult; compact?: boolean }) {
+export function RuleChip({ rule, results = [], compact = false }: { rule: RuleSnapshot | undefined; results?: FollowUpResult[]; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const name = rule?.name ?? '(不明なルール)';
   // 全カードから引いたカードは、テキストのかわりに画像付きで出す
-  const drawn = result?.card ? { card: result.card, name: result.title, text: result.description }
-    : rule?.card ? { card: rule.card, name: rule.name, text: rule.description } : undefined;
-  const description = [!rule?.card && rule?.description, !result?.card && result?.description && `🎯 ${result.title}\n${result.description}`].filter(d => d && d.trim()).join('\n\n');
-  const hasDescription = Boolean(description || drawn);
+  const drawn = [
+    ...(rule?.card ? [{ card: rule.card, name: rule.name, text: rule.description }] : []),
+    ...results.flatMap(r => (r.card ? [{ card: r.card, name: r.title, text: r.description }] : [])),
+  ];
+  const description = [!rule?.card && rule?.description, ...results.map(r => !r.card && r.description && `🎯 ${r.title}\n${r.description}`)].filter(d => d && d.trim()).join('\n\n');
+  const hasDescription = Boolean(description) || drawn.length > 0;
+  const rest = rule?.followUp ? (rule.followUp.count ?? 1) - results.length : 0;
   return (
     <div style={{ width: '100%' }}>
       <button
@@ -69,10 +72,9 @@ export function RuleChip({ rule, result, compact = false }: { rule: RuleSnapshot
       >
         <span style={{ overflowWrap: 'anywhere' }}>
           ⛓️ {name}
-          {result ? (
-            <span style={{ display: 'block', marginTop: '3px', color: '#fff', fontWeight: 800 }}>🎯 {result.title}</span>
-          ) : rule?.followUp && (
-            <span style={{ display: 'block', marginTop: '3px', color: '#fca5a5', fontSize: '0.75rem' }}>🎯 続けて抽選します</span>
+          {results.map(r => <span key={r.spinId} style={{ display: 'block', marginTop: '3px', color: '#fff', fontWeight: 800 }}>🎯 {r.title}</span>)}
+          {rest > 0 && (
+            <span style={{ display: 'block', marginTop: '3px', color: '#fca5a5', fontSize: '0.75rem' }}>🎯 続けて抽選します{results.length > 0 && `(あと${rest}回)`}</span>
           )}
         </span>
         {hasDescription && <span style={{ fontSize: '0.7rem', color: 'rgba(253,230,138,0.8)', flexShrink: 0 }}>{open ? '▲' : '▼'}</span>}
@@ -86,7 +88,7 @@ export function RuleChip({ rule, result, compact = false }: { rule: RuleSnapshot
           }}
         >
           <LinkText text={description} />
-          {drawn && <div style={{ marginTop: description ? '10px' : 0 }}><CardDetail {...drawn} imageWidth={compact ? 110 : 140} /></div>}
+          {drawn.map((d, i) => <div key={d.card.cid} style={{ marginTop: description || i > 0 ? '14px' : 0 }}><CardDetail {...d} imageWidth={compact ? 110 : 140} /></div>)}
         </div>
       )}
     </div>
@@ -101,7 +103,7 @@ export function CommonRestrictions({ items, compact = false }: { items?: CommonR
       <div style={{ fontSize: '0.8125rem', fontWeight: 800, color: '#86efac', marginBottom: '6px' }}>🌐 全員共通</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         {items.map(({ id, card: { name, text, ...card }, rule }) => (rule
-          ? <RuleChip key={id} rule={rule} result={{ spinId: id, listName: '', title: name, description: text, card }} compact={compact} />
+          ? <RuleChip key={id} rule={rule} results={[{ spinId: id, listName: '', title: name, description: text, card }]} compact={compact} />
           : <RuleChip key={id} rule={{ name, description: text, card }} compact={compact} />))}
       </div>
     </div>
