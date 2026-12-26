@@ -19,6 +19,7 @@ export async function POST() {
         ...emptyWheel(t.id),
         avoidCrossDuplicate: wheel.avoidCrossDuplicate,
         spinsPerPlayer: wheel.spinsPerPlayer,
+        snakeOrder: wheel.snakeOrder,
         selection: { updatedAt: Date.now() },
         version: wheel.version,
       });

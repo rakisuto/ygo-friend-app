@@ -36,6 +36,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
         ...state,
         order: 'order' in body ? body.order : state.order,
         spinsPerPlayer: 'spinsPerPlayer' in body ? body.spinsPerPlayer : state.spinsPerPlayer,
+        snakeOrder: typeof body.snakeOrder === 'boolean' ? body.snakeOrder : state.snakeOrder,
         avoidCrossDuplicate: typeof body.avoidCrossDuplicate === 'boolean' ? body.avoidCrossDuplicate : state.avoidCrossDuplicate,
         selection: {
           listId: 'listId' in body ? str(body.listId) : state.selection.listId,
@@ -48,7 +49,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
           updatedAt: Date.now(),
         },
       };
-      const restart = !('playerId' in body) && ['order', 'spinsPerPlayer', 'sessionId'].some(k => k in body);
+      const restart = !('playerId' in body) && ['order', 'spinsPerPlayer', 'snakeOrder', 'sessionId'].some(k => k in body);
       return saveWheel(restart ? await restartTurn(t, next) : next);
     });
     return NextResponse.json(await toPublicWheel(t, saved));

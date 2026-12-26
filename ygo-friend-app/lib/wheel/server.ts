@@ -8,7 +8,7 @@ import { CARD_LIST_ID, CARD_LIST_NAME } from '@/lib/cards/types';
 import { cardCount } from '@/lib/cards/source';
 import { heldRules, newSessionDraw } from '@/lib/roulette/draws';
 import { followUpTasks, isTaskDone } from '@/lib/roulette/followup';
-import { DEFAULT_SPINS_PER_PLAYER, nextTurn, orderPlayers, startTurn, turnProgress } from './turns';
+import { DEFAULT_SPINS_PER_PLAYER, firstTurn, orderPlayers, startTurn, turnAfter, turnProgress } from './turns';
 import { boardItems, CARD_WHEEL_SIZE, excludedFor, wheelRuleKey } from './logic';
 import type { PublicWheel, WheelItem, WheelSpin, WheelState } from './types';
 
@@ -78,6 +78,8 @@ export async function applySpin(t: RouletteTournament, state: WheelState): Promi
   return { ...state, current: { ...spin, applied: true } };
 }
 
+const turnRule = (state: WheelState) => ({ spinsPerPlayer: state.spinsPerPlayer ?? DEFAULT_SPINS_PER_PLAYER, snakeOrder: state.snakeOrder === true });
+
 /** 結果を足す。引き直しなら、前の結果と入れ替える */
 function addResult(results: FollowUpResult[], result: FollowUpResult, replaceSpinId?: string): FollowUpResult[] {
   return results.some(r => r.spinId === replaceSpinId) ? results.map(r => (r.spinId === replaceSpinId ? result : r)) : [...results, result];
@@ -97,8 +99,9 @@ export async function advanceTurn(t: RouletteTournament, state: WheelState, spin
   if (sel.playerId !== spin.playerId || sel.sessionId !== spin.sessionId) return back;
   const players = orderPlayers(season?.players ?? [], state.order);
   const progress = turnProgress(roulette.draws, spin.sessionId, players, spins);
-  const next = progress[spin.playerId]?.done ? nextTurn(players, progress, spin.playerId) : undefined;
-  return next ? { ...state, selection: { ...sel, playerId: next, followUpListId: undefined, updatedAt: Date.now() } } : back;
+  const next = turnAfter(players, progress, turnRule(state), spin.playerId);
+  // 折り返しでは、同じ人が続けて回すことがある
+  return next && next !== spin.playerId ? { ...state, selection: { ...sel, playerId: next, followUpListId: undefined, updatedAt: Date.now() } } : back;
 }
 
 /** 順番・回数・回を変えたあとに、回す人を選び直す */
@@ -108,7 +111,7 @@ export async function restartTurn(t: RouletteTournament, state: WheelState): Pro
   const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
   const players = orderPlayers(season?.players ?? [], state.order);
   const progress = turnProgress(roulette.draws, state.selection.sessionId, players, spins);
-  return { ...state, selection: { ...state.selection, playerId: startTurn(players, progress, state.selection.playerId) } };
+  return { ...state, selection: { ...state.selection, playerId: startTurn(players, progress, turnRule(state), state.selection.playerId) } };
 }
 
 /**
@@ -122,8 +125,8 @@ export async function startPendingTurn(t: RouletteTournament, sessionId: string,
     if (spins === 0 || state.selection.sessionId !== sessionId || (state.current && !state.current.applied)) return;
     const [roulette, season] = await Promise.all([getRoulette(t.id), getSeason(t)]);
     const players = orderPlayers(season?.players ?? [], state.order);
-    if (nextTurn(players, turnProgress(before, sessionId, players, spins))) return;
-    const playerId = nextTurn(players, turnProgress(roulette.draws, sessionId, players, spins));
+    if (firstTurn(players, turnProgress(before, sessionId, players, spins), turnRule(state))) return;
+    const playerId = firstTurn(players, turnProgress(roulette.draws, sessionId, players, spins), turnRule(state));
     if (playerId) await saveWheel({ ...state, selection: { ...state.selection, playerId, followUpListId: undefined, updatedAt: Date.now() } });
   });
 }
@@ -210,6 +213,7 @@ export async function toPublicWheel(t: RouletteTournament, state: WheelState): P
     lists: lists.map(l => ({ id: l.id, name: l.name, count: l.id === CARD_LIST_ID ? cardCount() : boardItems(l.items).length })),
     players: players.map(p => ({ id: p.id, name: p.name, team: p.team })),
     spinsPerPlayer,
+    snakeOrder: state.snakeOrder === true,
     progress: turnProgress(roulette.draws, sel.sessionId, players, spinsPerPlayer),
     notifyEach: roulette.notifyEach === true,
     mode: season?.mode,
